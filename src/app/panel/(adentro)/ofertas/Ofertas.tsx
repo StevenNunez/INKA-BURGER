@@ -1,0 +1,411 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { pesos } from "@/lib/dinero";
+import { hhmm } from "@/lib/negocio";
+import { cuandoRige, momentoDeChile, ofertaVigente, type Momento } from "@/lib/ofertas";
+import type { Oferta, TipoOferta } from "@/lib/tipos";
+import { Aviso, Etiqueta, Interruptor, useAccion } from "../../Controles";
+import { Caja, claseBoton, claseBotonSuave, claseCampo, Encabezado, Insignia, Vacio } from "../../ui";
+import { borrarOferta, cambiarCupon, cambiarOferta, guardarCupon, guardarOferta } from "./acciones";
+
+type OfertaFila = Oferta & { activo: boolean };
+type ProductoOpcion = { id: string; nombre: string; precio: number; categoria: string };
+export type CuponFila = {
+  codigo: string;
+  tipo: "porcentaje" | "monto";
+  valor: number;
+  minimo: number;
+  desde: string | null;
+  hasta: string | null;
+  usos_max: number | null;
+  usos: number;
+  activo: boolean;
+  pedidos: number;
+  descontado: number;
+  vendido: number;
+};
+
+const TIPOS: Record<TipoOferta, { titulo: string; detalle: string }> = {
+  precio: { titulo: "Precio rebajado", detalle: "Un producto a un precio menor. Se ve tachado en la carta." },
+  porcentaje: { titulo: "% de descuento", detalle: "A un producto o a toda la carta. Ideal para happy hour." },
+  "2x1": { titulo: "2x1", detalle: "Lleva dos, paga uno, del mismo producto." },
+};
+const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+function describir(o: OfertaFila, productos: ProductoOpcion[]) {
+  const p = productos.find((x) => x.id === o.producto_id);
+  if (o.tipo === "precio") return `${p?.nombre ?? "?"} a ${pesos(o.precio_oferta ?? 0)}${p ? ` (antes ${pesos(p.precio)})` : ""}`;
+  if (o.tipo === "porcentaje") return `${o.porcentaje}% en ${p ? p.nombre : "toda la carta"}`;
+  return `2x1 en ${p?.nombre ?? "?"}`;
+}
+
+export default function Ofertas({ ofertas, cupones, productos }: { ofertas: OfertaFila[]; cupones: CuponFila[]; productos: ProductoOpcion[] }) {
+  const [momento, setMomento] = useState<Momento | null>(null);
+  const [abierta, setAbierta] = useState<string | null>(null);
+  const [nuevoCupon, setNuevoCupon] = useState(false);
+  // "Rige ahora" depende del reloj: se calcula en el navegador y se renueva cada minuto.
+  useEffect(() => {
+    const t0 = setTimeout(() => setMomento(momentoDeChile()), 0);
+    const t = setInterval(() => setMomento(momentoDeChile()), 60_000);
+    return () => {
+      clearTimeout(t0);
+      clearInterval(t);
+    };
+  }, []);
+
+  return (
+    <div>
+      <Encabezado
+        antetitulo="Para vender más"
+        titulo="Ofertas"
+        bajada="Las ofertas se aplican solas en la carta y al cobrar, en los días y horas que elijas. Si a un producto le tocan dos, el cliente se lleva la que más le conviene (no se suman)."
+      >
+        <button type="button" className={claseBoton} onClick={() => setAbierta(abierta === "nueva" ? null : "nueva")}>
+          + Nueva oferta
+        </button>
+      </Encabezado>
+
+      <p className="mt-4 text-[14px] text-texto-2">
+        ¿Un combo? Se arma como producto en{" "}
+        <Link href="/panel/carta" className="font-semibold text-destaque hover:underline">
+          Carta
+        </Link>{" "}
+        con la categoría Combo, y aparece en su propia sección del sitio.
+      </p>
+
+      {abierta === "nueva" && (
+        <Caja titulo="Nueva oferta" className="despliega mt-6">
+          <FormOferta productos={productos} onListo={() => setAbierta(null)} />
+        </Caja>
+      )}
+
+      <div className="mt-6 space-y-2">
+        {ofertas.length === 0 && <Vacio>Sin ofertas todavía. Prueba con un «Martes 2x1» o un «Happy hour 20%».</Vacio>}
+        {ofertas.map((o) => (
+          <FilaOferta key={o.id} o={o} productos={productos} rige={momento ? o.activo && ofertaVigente(o, momento) : false} abierta={abierta === o.id} onAbrir={() => setAbierta(abierta === o.id ? null : o.id)} />
+        ))}
+      </div>
+
+      <div className="mt-12 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-display text-[34px] leading-none">Códigos de descuento</h2>
+          <p className="mt-1 max-w-2xl text-[14px] text-texto-2">El cliente lo escribe al pagar. Sirven para campañas por WhatsApp o Instagram y para recuperar clientes del CRM.</p>
+        </div>
+        <button type="button" className={claseBotonSuave} onClick={() => setNuevoCupon(!nuevoCupon)}>
+          + Nuevo código
+        </button>
+      </div>
+      {nuevoCupon && (
+        <Caja className="despliega mt-4">
+          <FormCupon onListo={() => setNuevoCupon(false)} />
+        </Caja>
+      )}
+      <div className="mt-4 space-y-2">
+        {cupones.length === 0 && <Vacio>Sin códigos. Crea uno, por ejemplo INKA10 para el 10% de descuento.</Vacio>}
+        {cupones.map((c) => (
+          <FilaCupon key={c.codigo} c={c} hoy={momento?.fecha ?? null} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FilaOferta({ o, productos, rige, abierta, onAbrir }: { o: OfertaFila; productos: ProductoOpcion[]; rige: boolean; abierta: boolean; onAbrir: () => void }) {
+  const { pendiente, error, correr } = useAccion("panel/ofertas/fila");
+  const [confirmar, setConfirmar] = useState(false);
+  return (
+    <div className={`rounded-lg border bg-superficie transition-colors ${abierta ? "border-destaque/60" : rige ? "border-lechuga/50" : "border-linea"} ${o.activo ? "" : "opacity-55"}`}>
+      <div className="flex flex-wrap items-center gap-3 p-3">
+        <Insignia clase="bg-tomate text-white">{TIPOS[o.tipo].titulo}</Insignia>
+        <div className="min-w-0 flex-1 basis-[14rem]">
+          <p className="font-semibold">
+            {o.nombre}
+            {rige && (
+              <span className="ml-2 inline-flex items-center gap-1 text-[12px] font-bold text-exito">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-lechuga" /> Rige ahora
+              </span>
+            )}
+          </p>
+          <p className="text-[13px] text-texto-2">
+            {describir(o, productos)} · {cuandoRige(o)}
+          </p>
+        </div>
+        <Interruptor activo={o.activo} etiqueta="Activa" disabled={pendiente} onCambiar={(v) => correr(() => cambiarOferta(o.id, v))} />
+        <button type="button" className={claseBotonSuave} onClick={onAbrir}>
+          {abierta ? "Cerrar" : "Editar"}
+        </button>
+        {confirmar ? (
+          <span className="flex items-center gap-2 text-[13px]">
+            ¿Borrar?
+            <button type="button" className="font-bold text-aviso hover:underline" disabled={pendiente} onClick={() => correr(() => borrarOferta(o.id))}>
+              Sí
+            </button>
+            <button type="button" className="text-texto-2 hover:underline" onClick={() => setConfirmar(false)}>
+              No
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="h-9 w-9 rounded-md text-texto-2 hover:bg-superficie-2 hover:text-aviso" onClick={() => setConfirmar(true)} aria-label={`Borrar ${o.nombre}`}>
+            🗑
+          </button>
+        )}
+      </div>
+      {error && <p className="px-3 pb-3 text-[14px] font-semibold text-aviso">{error}</p>}
+      {abierta && (
+        <div className="despliega border-t border-linea p-4">
+          <FormOferta o={o} productos={productos} onListo={onAbrir} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const minutos = (t: string) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+
+function FormOferta({ o, productos, onListo }: { o?: OfertaFila; productos: ProductoOpcion[]; onListo: () => void }) {
+  const [f, setF] = useState({
+    nombre: o?.nombre ?? "",
+    tipo: o?.tipo ?? ("precio" as TipoOferta),
+    producto: o?.producto_id ?? "",
+    precio: o?.precio_oferta ? String(o.precio_oferta) : "",
+    porcentaje: o?.porcentaje ? String(o.porcentaje) : "",
+    desde: o?.desde ?? "",
+    hasta: o?.hasta ?? "",
+    dias: o?.dias ?? ([] as number[]),
+    horaDesde: o?.hora_desde !== null && o?.hora_desde !== undefined ? hhmm(o.hora_desde) : "",
+    horaHasta: o?.hora_hasta !== null && o?.hora_hasta !== undefined ? hhmm(o.hora_hasta) : "",
+  });
+  const { pendiente, error, hecho, correr } = useAccion("panel/ofertas/guardar");
+  const pon = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const prod = productos.find((p) => p.id === f.producto);
+  const ahorro = f.tipo === "precio" && prod && Number(f.precio) ? prod.precio - Number(f.precio) : 0;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Tipo de oferta">
+        {(Object.keys(TIPOS) as TipoOferta[]).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={f.tipo === t}
+            onClick={() => pon("tipo", t)}
+            className={`rounded-md border-2 px-3 py-2.5 text-left transition-colors ${f.tipo === t ? "border-destaque bg-corona/15" : "border-linea hover:border-texto-2"}`}
+          >
+            <span className={`block font-display text-[22px] leading-none ${f.tipo === t ? "text-destaque" : ""}`}>{TIPOS[t].titulo}</span>
+            <span className="mt-1 block text-[12px] text-texto-2">{TIPOS[t].detalle}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Etiqueta texto="Nombre (lo ve el cliente)">
+          <input value={f.nombre} onChange={(e) => pon("nombre", e.target.value)} placeholder={f.tipo === "2x1" ? "Martes 2x1" : f.tipo === "porcentaje" ? "Happy hour 20%" : "Clásica a luca menos"} maxLength={60} className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Producto">
+          <select value={f.producto} onChange={(e) => pon("producto", e.target.value)} className={claseCampo}>
+            <option value="">{f.tipo === "porcentaje" ? "Toda la carta" : "Elige…"}</option>
+            {productos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre} · {pesos(p.precio)}
+              </option>
+            ))}
+          </select>
+        </Etiqueta>
+        {f.tipo === "precio" && (
+          <Etiqueta texto="Precio de oferta" ayuda={ahorro > 0 ? `El cliente ahorra ${pesos(ahorro)}` : undefined}>
+            <input value={f.precio} onChange={(e) => pon("precio", e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={claseCampo} />
+          </Etiqueta>
+        )}
+        {f.tipo === "porcentaje" && (
+          <Etiqueta texto="Descuento (%)">
+            <input value={f.porcentaje} onChange={(e) => pon("porcentaje", e.target.value.replace(/\D/g, "").slice(0, 2))} inputMode="numeric" className={claseCampo} />
+          </Etiqueta>
+        )}
+      </div>
+
+      <div className="rounded-md border border-linea p-3">
+        <p className="text-[13px] font-semibold text-texto/85">¿Cuándo rige? (todo opcional: vacío = siempre)</p>
+        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Días">
+          {DIAS.map((d, i) => {
+            const n = i + 1;
+            const on = f.dias.includes(n);
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={on}
+                onClick={() => pon("dias", on ? f.dias.filter((x) => x !== n) : [...f.dias, n].sort())}
+                className={`h-9 w-12 rounded-md border text-[13px] font-semibold transition-colors ${on ? "border-corona bg-corona text-carbon" : "border-linea text-texto-2 hover:text-texto"}`}
+              >
+                {d}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          <Etiqueta texto="Desde la hora">
+            <input type="time" value={f.horaDesde} onChange={(e) => pon("horaDesde", e.target.value)} className={claseCampo} />
+          </Etiqueta>
+          <Etiqueta texto="Hasta la hora">
+            <input type="time" value={f.horaHasta} onChange={(e) => pon("horaHasta", e.target.value)} className={claseCampo} />
+          </Etiqueta>
+          <Etiqueta texto="Desde el día">
+            <input type="date" value={f.desde} onChange={(e) => pon("desde", e.target.value)} className={claseCampo} />
+          </Etiqueta>
+          <Etiqueta texto="Hasta el día">
+            <input type="date" value={f.hasta} onChange={(e) => pon("hasta", e.target.value)} className={claseCampo} />
+          </Etiqueta>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          className={claseBoton}
+          disabled={pendiente}
+          onClick={() =>
+            correr(
+              () =>
+                guardarOferta({
+                  id: o?.id,
+                  nombre: f.nombre,
+                  tipo: f.tipo,
+                  producto_id: f.producto || null,
+                  precio_oferta: f.tipo === "precio" ? Number(f.precio) || null : null,
+                  porcentaje: f.tipo === "porcentaje" ? Number(f.porcentaje) || null : null,
+                  desde: f.desde || null,
+                  hasta: f.hasta || null,
+                  dias: f.dias.length ? f.dias : null,
+                  hora_desde: minutos(f.horaDesde),
+                  hora_hasta: f.horaHasta === "00:00" ? 1440 : minutos(f.horaHasta),
+                }),
+              () => {
+                if (!o) onListo();
+              },
+            )
+          }
+        >
+          {pendiente ? "Guardando…" : o ? "Guardar oferta" : "Crear oferta"}
+        </button>
+        <Aviso error={error} hecho={hecho} />
+      </div>
+    </div>
+  );
+}
+
+function FilaCupon({ c, hoy }: { c: CuponFila; hoy: string | null }) {
+  const { pendiente, error, correr } = useAccion("panel/cupones/fila");
+  const [editar, setEditar] = useState(false);
+  const vencido = !!(hoy && c.hasta && hoy > c.hasta);
+  const agotado = c.usos_max !== null && c.usos >= c.usos_max;
+  return (
+    <div className={`rounded-lg border border-linea bg-superficie ${c.activo && !vencido && !agotado ? "" : "opacity-60"}`}>
+      <div className="flex flex-wrap items-center gap-4 p-3">
+        <span className="rounded-md border-2 border-dashed border-destaque px-3 py-1 font-mono text-[16px] font-bold tracking-[0.1em] text-destaque">{c.codigo}</span>
+        <div className="min-w-0 flex-1 basis-[14rem] text-[14px]">
+          <p className="font-semibold">
+            {c.tipo === "porcentaje" ? `${c.valor}% de descuento` : `${pesos(c.valor)} de descuento`}
+            {c.minimo > 0 && <span className="font-normal text-texto-2"> · compra mínima {pesos(c.minimo)}</span>}
+          </p>
+          <p className="text-[13px] text-texto-2">
+            Usado {c.usos}
+            {c.usos_max ? ` de ${c.usos_max}` : ""} veces
+            {c.hasta ? ` · vence el ${c.hasta.split("-").reverse().join("-")}` : ""}
+            {c.pedidos > 0 && ` · trajo ${pesos(c.vendido)} en ventas por ${pesos(c.descontado)} descontados`}
+          </p>
+        </div>
+        {vencido && <Insignia clase="bg-tomate/30 text-aviso">Vencido</Insignia>}
+        {agotado && <Insignia clase="bg-tomate/30 text-aviso">Sin usos</Insignia>}
+        <Interruptor activo={c.activo} etiqueta="Activo" disabled={pendiente} onCambiar={(v) => correr(() => cambiarCupon(c.codigo, v))} />
+        <button type="button" className={claseBotonSuave} onClick={() => setEditar(!editar)}>
+          {editar ? "Cerrar" : "Editar"}
+        </button>
+      </div>
+      {error && <p className="px-3 pb-3 text-[14px] font-semibold text-aviso">{error}</p>}
+      {editar && (
+        <div className="despliega border-t border-linea p-4">
+          <FormCupon c={c} onListo={() => setEditar(false)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FormCupon({ c, onListo }: { c?: CuponFila; onListo: () => void }) {
+  const [f, setF] = useState({
+    codigo: c?.codigo ?? "",
+    tipo: c?.tipo ?? ("porcentaje" as "porcentaje" | "monto"),
+    valor: c ? String(c.valor) : "",
+    minimo: c ? String(c.minimo) : "",
+    desde: c?.desde ?? "",
+    hasta: c?.hasta ?? "",
+    usos: c?.usos_max ? String(c.usos_max) : "",
+  });
+  const { pendiente, error, hecho, correr } = useAccion("panel/cupones/guardar");
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Etiqueta texto="Código">
+          <input
+            value={f.codigo}
+            onChange={(e) => setF({ ...f, codigo: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
+            disabled={!!c}
+            maxLength={20}
+            placeholder="INKA10"
+            className={`${claseCampo} font-mono tracking-[0.1em]`}
+          />
+        </Etiqueta>
+        <Etiqueta texto="Tipo">
+          <select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value as "porcentaje" | "monto" })} className={claseCampo}>
+            <option value="porcentaje">Porcentaje</option>
+            <option value="monto">Monto fijo ($)</option>
+          </select>
+        </Etiqueta>
+        <Etiqueta texto={f.tipo === "porcentaje" ? "Descuento (%)" : "Descuento ($)"}>
+          <input value={f.valor} onChange={(e) => setF({ ...f, valor: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Compra mínima ($)">
+          <input value={f.minimo} onChange={(e) => setF({ ...f, minimo: e.target.value.replace(/\D/g, "") })} inputMode="numeric" placeholder="0" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Desde el día">
+          <input type="date" value={f.desde} onChange={(e) => setF({ ...f, desde: e.target.value })} className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Hasta el día">
+          <input type="date" value={f.hasta} onChange={(e) => setF({ ...f, hasta: e.target.value })} className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Máximo de usos" ayuda="Vacío = sin límite">
+          <input value={f.usos} onChange={(e) => setF({ ...f, usos: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          className={claseBoton}
+          disabled={pendiente}
+          onClick={() =>
+            correr(
+              () =>
+                guardarCupon({
+                  codigo: f.codigo,
+                  tipo: f.tipo,
+                  valor: Number(f.valor) || 0,
+                  minimo: Number(f.minimo) || 0,
+                  desde: f.desde || null,
+                  hasta: f.hasta || null,
+                  usos_max: Number(f.usos) || null,
+                  nuevo: !c,
+                }),
+              onListo,
+            )
+          }
+        >
+          {pendiente ? "Guardando…" : c ? "Guardar código" : "Crear código"}
+        </button>
+        <Aviso error={error} hecho={hecho} />
+      </div>
+    </div>
+  );
+}

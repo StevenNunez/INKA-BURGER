@@ -1,0 +1,260 @@
+@import "tailwindcss";
+
+/* Paleta y tipografía de Inka Burger.
+   Colores por rol (fondo, superficie, linea, texto, texto-2, destaque, trazo, exito, aviso, ambar):
+   cambian con el modo. Acá va el claro, que es el principal; el oscuro está en "Modos", más abajo.
+   Colores de la marca (carbon, contorno, papel, tinta, pan, corona, tomate…): iguales en los dos modos,
+   para lo que va sobre un color fijo (botones corona, stickers tomate, la banda de las salsas). */
+@theme {
+  --color-fondo: #fff8ec;
+  --color-superficie: #ffffff;
+  --color-superficie-2: #f7ebd3;
+  --color-linea: #e6d3b6;
+  --color-texto: #24140c;
+  --color-texto-2: #5e4636;
+  --color-destaque: #9a3a08;
+  --color-trazo: #f1c600;
+  --color-exito: #147f02;
+  --color-aviso: #b8180c;
+  --color-ambar: #7a5200;
+
+  --color-carbon: #140b07;
+  --color-contorno: #5a1e00;
+  --color-papel: #fbf1dc;
+  --color-tinta: #24140c;
+  --color-pan: #f6b21a;
+  --color-corona: #f1c600;
+  --color-naranja: #d05b11;
+  --color-tomate: #c41a0e;
+  --color-tomate-vivo: #fc0200;
+  --color-lechuga: #18a802;
+  --color-lechuga-osc: #147f02;
+
+  --font-display: var(--fuente-bebas), "Arial Narrow", sans-serif;
+  --font-sans: var(--fuente-inter), system-ui, sans-serif;
+  --font-mono: var(--fuente-mono), ui-monospace, monospace;
+
+  --ease-salto: cubic-bezier(0.2, 0.75, 0.2, 1);
+
+  --animate-mecer: mecer 4.6s ease-in-out infinite alternate;
+  --animate-rebote: rebote 1.6s ease-in-out infinite;
+  --animate-golpe: golpe 0.5s var(--ease-salto) both;
+
+  @keyframes mecer {
+    0% { transform: rotate(-1.8deg); }
+    100% { transform: rotate(1.3deg); }
+  }
+  @keyframes rebote {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(5px); }
+  }
+  @keyframes golpe {
+    0% { transform: scale(1.3); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+}
+
+/* ---------------------------------------------------------------- modos
+   Claro (principal): mostrador de papel antigrasa. Oscuro: el carbón de parrilla original.
+   El script de app/layout.tsx pone data-tema en <html> antes de pintar, así no parpadea. */
+:root {
+  color-scheme: light;
+  --sombra-fuerte: rgba(36, 20, 12, 0.22);
+  --sombra-titulo: transparent;
+  --brillo-hero: rgba(246, 178, 26, 0.3);
+}
+/* Alternativas del modo claro para comparar: ?paleta=kraft, ?paleta=blanco (?paleta=papel vuelve). */
+:root[data-paleta="kraft"] {
+  --color-fondo: #ebdabd;
+  --color-superficie: #fbf1dc;
+  --color-superficie-2: #f3e3c6;
+  --color-linea: #cdb48e;
+  --color-texto-2: #574030;
+  --color-exito: #106402;
+  --color-aviso: #a8160a;
+  --brillo-hero: rgba(255, 248, 236, 0.6);
+}
+:root[data-paleta="blanco"] {
+  --color-fondo: #ffffff;
+  --color-superficie: #fff8ec;
+  --color-superficie-2: #fff1d6;
+  --color-linea: #ecdfcb;
+}
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+  --color-fondo: #140b07;
+  --color-superficie: #22130c;
+  --color-superficie-2: #2e1a10;
+  --color-linea: #3a2618;
+  --color-texto: #ffffff;
+  --color-texto-2: #b8a898;
+  --color-destaque: #f1c600;
+  --color-trazo: #d05b11;
+  --color-exito: #18a802;
+  --color-aviso: #ff6b5a;
+  --color-ambar: #f6b21a;
+  --sombra-fuerte: rgba(0, 0, 0, 0.6);
+  --sombra-titulo: rgba(0, 0, 0, 0.7);
+  --brillo-hero: rgba(246, 178, 26, 0.18);
+}
+
+/* Ícono del botón de modo (components/CambioTema.tsx). */
+:root[data-tema="oscuro"] .tema-luna,
+:root:not([data-tema="oscuro"]) .tema-sol {
+  display: none;
+}
+
+html {
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-corona);
+  color: var(--color-carbon);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-destaque);
+  outline-offset: 3px;
+}
+
+/* La greca escalonada del papel antigrasa, como textura. */
+.greca {
+  background-color: var(--color-contorno);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cpath d='M0 28h8v-8h8v-8h8V4h16v8h8v8h8v8h8' fill='none' stroke='%23D05B11' stroke-opacity='.35' stroke-width='3'/%3E%3Crect x='29' y='17' width='6' height='6' fill='%23F1C600' fill-opacity='.25'/%3E%3C/svg%3E");
+  background-size: 64px 32px;
+}
+
+.greca-clara {
+  background-color: var(--color-papel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32' viewBox='0 0 64 32'%3E%3Cpath d='M0 28h8v-8h8v-8h8V4h16v8h8v8h8v8h8' fill='none' stroke='%23D05B11' stroke-opacity='.16' stroke-width='3'/%3E%3C/svg%3E");
+  background-size: 64px 32px;
+}
+
+/* Botón con sombra dura: se levanta al pasar el mouse y se hunde al presionar. */
+.boton-duro {
+  box-shadow: 6px 6px 0 var(--color-tinta);
+  transition: transform 0.12s var(--ease-salto), box-shadow 0.12s var(--ease-salto), background-color 0.15s;
+}
+.boton-duro:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 var(--color-tinta);
+}
+.boton-duro:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 var(--color-tinta);
+}
+.boton-duro:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Entrada al aparecer en pantalla (ver components/Aparece.tsx). */
+.aparece {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.75s 0.1s, transform 0.8s var(--ease-salto);
+}
+.aparece.visto {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------------------------------------------------------------- transiciones entre páginas
+   El contenido viejo se va rápido; el nuevo llega más suave (ver components/Transicion.tsx). */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.nav-forward) {
+  --desliz: -48px;
+  animation: 150ms ease-in both desvanecer reverse, 380ms var(--ease-salto) both deslizar reverse;
+}
+::view-transition-new(.nav-forward) {
+  --desliz: 48px;
+  animation: 220ms ease-out 120ms both desvanecer, 380ms var(--ease-salto) both deslizar;
+}
+::view-transition-old(.nav-back) {
+  --desliz: 48px;
+  animation: 150ms ease-in both desvanecer reverse, 380ms var(--ease-salto) both deslizar reverse;
+}
+::view-transition-new(.nav-back) {
+  --desliz: -48px;
+  animation: 220ms ease-out 120ms both desvanecer, 380ms var(--ease-salto) both deslizar;
+}
+::view-transition-old(.baja) {
+  animation: 140ms ease-in both desvanecer reverse, 140ms ease-in both subir reverse;
+}
+::view-transition-new(.sube) {
+  animation: 220ms ease-out 100ms both desvanecer, 360ms var(--ease-salto) both subir;
+}
+/* Un pedido que cambia de columna en el panel viaja de un lado a otro. */
+::view-transition-group(.viaja) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-salto);
+}
+/* Las cabeceras no se mueven: son el punto fijo para entender qué cambió. */
+::view-transition-group(sitio-cabecera),
+::view-transition-group(panel-cabecera) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(sitio-cabecera),
+::view-transition-old(panel-cabecera) {
+  display: none;
+}
+::view-transition-new(sitio-cabecera),
+::view-transition-new(panel-cabecera) {
+  animation: none;
+}
+@keyframes desvanecer {
+  from { opacity: 0; filter: blur(2px); }
+  to { opacity: 1; filter: blur(0); }
+}
+@keyframes deslizar {
+  from { translate: var(--desliz); }
+  to { translate: 0; }
+}
+@keyframes subir {
+  from { translate: 0 12px; }
+  to { translate: 0 0; }
+}
+
+/* Paneles que se abren (formularios del panel, fichas): bajan desde su borde. */
+.despliega {
+  animation: despliegue 0.28s var(--ease-salto) both;
+}
+/* Barras de gráficos: crecen desde su base al aparecer. */
+@keyframes crecer {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes despliegue {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .aparece { opacity: 1; transform: none; }
+  html { scroll-behavior: auto; }
+}

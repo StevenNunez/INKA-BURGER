@@ -1,0 +1,612 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { calcular, useCarrito } from "@/components/Carrito";
+import { pesos } from "@/lib/dinero";
+import { mensajeParaPersona } from "@/lib/errores";
+import { abiertoAhora, hhmm, horaDeChile, horarioTexto, NEGOCIO } from "@/lib/negocio";
+import { momentoDeChile } from "@/lib/ofertas";
+import type { Carta } from "@/lib/tipos";
+
+const DATOS = "inka:datos:v1";
+
+type Form = {
+  nombre: string;
+  telefono: string;
+  email: string;
+  entrega: "delivery" | "retiro";
+  zonaId: string;
+  direccion: string;
+  cuando: "ahora" | "agendado";
+  fecha: string;
+  minutos: string;
+  salsaIncluida: string;
+  notas: string;
+  aceptaPublicidad: boolean;
+};
+
+type CuponAplicado = { codigo: string; descuento: number; texto: string };
+
+/** Mientras no se lee el carrito (servidor e hidratación) no se mira el reloj: no se muestra nada que dependa de él. */
+const SIN_RELOJ = { fecha: "2000-01-01", minutos: 0, dia: 1 };
+
+/** Días y horas que se pueden agendar, en hora de Chile. */
+function opcionesDeAgenda() {
+  const ahora = new Date();
+  const dias: { fecha: string; etiqueta: string; horas: number[] }[] = [];
+  for (let d = 0; d < NEGOCIO.agendaMaximoDias; d++) {
+    const momento = new Date(ahora.getTime() + d * 86_400_000);
+    const { fecha } = horaDeChile(momento);
+    const minimo = d === 0 ? horaDeChile(ahora).minutos + NEGOCIO.agendaMinimoMinutos : 0;
+    const horas: number[] = [];
+    for (let m = NEGOCIO.abre; m <= NEGOCIO.cierra - 15; m += 15) if (m >= minimo) horas.push(m);
+    if (!horas.length) continue;
+    const etiqueta =
+      d === 0
+        ? "Hoy"
+        : d === 1
+          ? "Mañana"
+          : new Intl.DateTimeFormat("es-CL", { timeZone: NEGOCIO.zonaHoraria, weekday: "long", day: "numeric", month: "short" }).format(momento);
+    dias.push({ fecha, etiqueta, horas });
+  }
+  return dias;
+}
+
+function Bloque({ n, titulo, children }: { n: number; titulo: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-linea bg-superficie p-5 sm:p-6">
+      <h2 className="flex items-baseline gap-3 font-display text-[32px] leading-none">
+        <span className="font-mono text-[13px] font-bold tracking-[0.14em] text-destaque">0{n}</span>
+        {titulo}
+      </h2>
+      <div className="mt-5 space-y-4">{children}</div>
+    </section>
+  );
+}
+
+const claseCampo =
+  "w-full rounded-md border border-linea bg-fondo px-3.5 py-3 text-[16px] text-texto placeholder:text-texto-2/70 focus:border-destaque focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-destaque/40 aria-[invalid=true]:border-aviso";
+
+function Campo({ etiqueta, error, children, ayuda }: { etiqueta: string; error?: string; children: ReactNode; ayuda?: string }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[15px] font-semibold text-texto/90">{etiqueta}</span>
+      {children}
+      {ayuda && !error && <span className="mt-1 block text-[14px] text-texto-2">{ayuda}</span>}
+      {error && <span className="mt-1 block text-[14px] font-semibold text-aviso">{error}</span>}
+    </label>
+  );
+}
+
+function Opcion({ activa, onClick, titulo, detalle }: { activa: boolean; onClick: () => void; titulo: string; detalle: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activa}
+      className={`flex-1 rounded-md border-2 px-4 py-3 text-left transition-colors ${activa ? "border-destaque bg-corona/15" : "border-linea hover:border-texto-2"}`}
+    >
+      <span className={`block font-display text-[26px] leading-none ${activa ? "text-destaque" : "text-texto"}`}>{titulo}</span>
+      <span className="mt-1 block text-[14px] text-texto-2">{detalle}</span>
+    </button>
+  );
+}
+
+export default function Pedir({ carta }: { carta: Carta }) {
+  const c = useCarrito();
+  // El formulario recién se muestra con el carrito ya leído (en el navegador), así que
+  // leer aquí los datos guardados y la hora no choca con lo que dibujó el servidor.
+  const [f, setF] = useState<Form>(() => {
+    const base: Form = {
+      nombre: "",
+      telefono: "",
+      email: "",
+      entrega: "delivery",
+      zonaId: "",
+      direccion: "",
+      cuando: "ahora",
+      fecha: "",
+      minutos: "",
+      salsaIncluida: "",
+      notas: "",
+      aceptaPublicidad: false,
+    };
+    if (typeof window === "undefined") return base;
+    try {
+      const guardado = JSON.parse(localStorage.getItem(DATOS) ?? "null") as Partial<Form> | null;
+      return { ...base, ...(guardado ?? {}), ...(abiertoAhora() ? {} : { cuando: "agendado" as const }) };
+    } catch {
+      return base;
+    }
+  });
+  const [errores, setErrores] = useState<Partial<Record<keyof Form | "general" | "cupon", string>>>({});
+  const [codigo, setCodigo] = useState("");
+  const [cupon, setCupon] = useState<CuponAplicado | null>(null);
+  const [revisandoCupon, setRevisandoCupon] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  // Se recalcula al cambiar de modo: así la lista de horas no queda vieja si la página estuvo abierta mucho rato.
+  const agenda = useMemo(() => (c.listo ? opcionesDeAgenda() : []), [c.listo, f.cuando]); // eslint-disable-line react-hooks/exhaustive-deps
+  const abierto = useMemo(() => (c.listo ? abiertoAhora() : true), [c.listo, f.cuando]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pon = <K extends keyof Form>(k: K, v: Form[K]) => {
+    setF((x) => ({ ...x, [k]: v }));
+    setErrores((e) => ({ ...e, [k]: undefined, general: undefined }));
+  };
+
+  // Las ofertas dependen del día y la hora: se mira el reloj al leer el carrito (en el navegador).
+  const momento = useMemo(() => (c.listo ? momentoDeChile() : SIN_RELOJ), [c.listo]);
+  const cuenta = useMemo(() => calcular(carta, c.items, c.extras, momento), [carta, c.items, c.extras, momento]);
+  const zona = carta.zonas.find((z) => z.id === f.zonaId);
+  const despacho = f.entrega === "delivery" ? (zona?.costo ?? 0) : 0;
+  const descuento = cupon ? Math.min(cupon.descuento, cuenta.subtotal) : 0;
+  const total = cuenta.subtotal - descuento + despacho;
+
+  async function revisarCupon(cod: string, subtotal: number) {
+    setRevisandoCupon(true);
+    setErrores((e) => ({ ...e, cupon: undefined }));
+    try {
+      const r = await fetch("/api/cupon", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigo: cod, subtotal }) });
+      const d = (await r.json().catch(() => ({}))) as Partial<CuponAplicado> & { error?: string };
+      if (!r.ok || !d.codigo) {
+        setCupon(null);
+        setErrores((e) => ({ ...e, cupon: d.error ?? "No pudimos revisar el código." }));
+      } else setCupon({ codigo: d.codigo, descuento: d.descuento ?? 0, texto: d.texto ?? "" });
+    } catch (e) {
+      setCupon(null);
+      setErrores((x) => ({ ...x, cupon: mensajeParaPersona(e, "pedir/cupon") }));
+    } finally {
+      setRevisandoCupon(false);
+    }
+  }
+
+  // Si cambia lo que lleva, el descuento del cupón se vuelve a calcular con el subtotal nuevo.
+  const codigoAplicado = cupon?.codigo;
+  useEffect(() => {
+    if (codigoAplicado) void revisarCupon(codigoAplicado, cuenta.subtotal);
+  }, [cuenta.subtotal]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dia = agenda.find((d) => d.fecha === f.fecha);
+
+  function revisar(): boolean {
+    const e: typeof errores = {};
+    if (f.nombre.trim().length < 2) e.nombre = "Escribe tu nombre.";
+    if (!/^\+?\d{8,15}$/.test(f.telefono.replace(/[\s()-]/g, ""))) e.telefono = "Escribe un teléfono válido, por ejemplo +56 9 1234 5678.";
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = "Ese correo no se ve bien.";
+    if (f.entrega === "delivery") {
+      if (!f.zonaId) e.zonaId = "Elige tu zona.";
+      if (f.direccion.trim().length < 5) e.direccion = "Escribe la dirección de entrega.";
+    }
+    if (f.cuando === "agendado" && (!f.fecha || f.minutos === "")) e.fecha = "Elige el día y la hora.";
+    if (f.cuando === "ahora" && !abierto) e.fecha = "Ahora estamos cerrados: agenda tu pedido.";
+    if (!f.salsaIncluida) e.salsaIncluida = "Elige tu salsa de regalo.";
+    if (cuenta.agotados.length) e.general = `${cuenta.agotados.map((l) => l.producto.nombre).join(" y ")} se agotó por hoy. Quítalo para seguir.`;
+    setErrores(e);
+    const primero = Object.keys(e)[0];
+    if (primero) document.querySelector<HTMLElement>(`[name="${primero}"]`)?.focus();
+    return !primero;
+  }
+
+  async function pagar() {
+    if (enviando || !revisar()) return;
+    setEnviando(true);
+    try {
+      const { nombre, telefono, email, entrega, zonaId, direccion } = f;
+      localStorage.setItem(DATOS, JSON.stringify({ nombre, telefono, email, entrega, zonaId, direccion }));
+      const r = await fetch("/api/pedidos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre,
+          telefono,
+          email: email.trim() || undefined,
+          entrega,
+          zonaId: entrega === "delivery" ? zonaId : undefined,
+          direccion: entrega === "delivery" ? direccion : undefined,
+          cuando: f.cuando,
+          fecha: f.cuando === "agendado" ? f.fecha : undefined,
+          minutos: f.cuando === "agendado" ? Number(f.minutos) : undefined,
+          salsaIncluida: f.salsaIncluida,
+          notas: f.notas.trim() || undefined,
+          items: c.items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, nota: i.nota?.trim() || undefined })),
+          extras: c.extras,
+          cupon: cupon?.codigo,
+          aceptaPublicidad: f.aceptaPublicidad,
+        }),
+      });
+      const datos = (await r.json().catch(() => ({}))) as { pago?: string; seguimiento?: string; error?: string; campo?: keyof Form | "cupon" };
+      if (!r.ok || !datos.pago) {
+        setErrores(datos.campo ? { [datos.campo]: datos.error } : { general: datos.error ?? "No pudimos crear tu pedido. Prueba de nuevo." });
+        setEnviando(false);
+        return;
+      }
+      if (datos.seguimiento) localStorage.setItem("inka:ultimo-pedido", datos.seguimiento);
+      window.location.href = datos.pago;
+    } catch (e) {
+      setErrores({ general: mensajeParaPersona(e, "pedir/pagar") });
+      setEnviando(false);
+    }
+  }
+
+  if (!c.listo) return <div className="mt-10 h-64 animate-pulse rounded-lg bg-superficie" />;
+
+  if (cuenta.lineas.length === 0) {
+    return (
+      <div className="mt-10 max-w-lg rounded-lg border border-linea bg-superficie p-8">
+        <p className="font-display text-[40px] leading-none">Tu pedido está vacío</p>
+        <p className="mt-3 text-texto-2">Pasa por la carta y elige tu Inka. Aquí te esperamos.</p>
+        <Link href="/#burgers" transitionTypes={["nav-back"]} className="boton-duro mt-6 inline-flex h-12 items-center border-2 border-tinta bg-corona px-6 font-display text-[24px] tracking-[0.05em] text-carbon">
+          Ver la carta
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="space-y-6">
+        <Bloque n={1} titulo="Lo que llevas">
+          <ul className="divide-y divide-linea">
+            {cuenta.lineas.map((l) => (
+              <li key={l.productoId} className="flex gap-4 py-4 first:pt-0">
+                <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-md bg-fondo">
+                  {l.producto.foto ? (
+                    <Image src={l.producto.foto} alt="" fill sizes="80px" className="object-cover" />
+                  ) : (
+                    <Image src="/marca/inka-isotipo.png" alt="" fill sizes="80px" className="object-contain p-2" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-3">
+                    <p className="font-display text-[26px] leading-none">{l.producto.nombre}</p>
+                    <p className="text-right font-display text-[22px] leading-none text-destaque">
+                      {l.monto < l.sinOferta && <s className="mr-2 text-[17px] text-texto-2">{pesos(l.sinOferta)}</s>}
+                      {pesos(l.monto)}
+                    </p>
+                  </div>
+                  {l.oferta && (
+                    <p className="mt-1 text-[13px] font-semibold text-exito">
+                      {l.oferta}
+                      {l.gratis ? ` · ${l.gratis} de regalo` : ""}
+                    </p>
+                  )}
+                  {l.producto.agotado && <p className="mt-1 text-[14px] font-semibold text-aviso">Se agotó por hoy: quítalo para poder pagar.</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <div className="flex items-center rounded-md border border-linea">
+                      <button type="button" onClick={() => c.cambiar(l.productoId, l.cantidad - 1)} className="h-10 w-10 text-xl hover:text-destaque" aria-label={`Quitar una ${l.producto.nombre}`}>
+                        −
+                      </button>
+                      <span className="w-8 text-center font-semibold" aria-live="polite">{l.cantidad}</span>
+                      <button type="button" onClick={() => c.cambiar(l.productoId, l.cantidad + 1)} className="h-10 w-10 text-xl hover:text-destaque" aria-label={`Sumar una ${l.producto.nombre}`}>
+                        +
+                      </button>
+                    </div>
+                    <input
+                      value={l.nota ?? ""}
+                      onChange={(e) => c.anotar(l.productoId, e.target.value)}
+                      placeholder="¿Sin cebolla? Anótalo aquí"
+                      maxLength={140}
+                      aria-label={`Nota para ${l.producto.nombre}`}
+                      className={`${claseCampo} min-w-0 flex-1 basis-44 py-2`}
+                    />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="rounded-md border border-dashed border-linea p-4">
+            <p className="font-semibold">¿Salsas extra? {pesos(carta.salsas[0]?.precio_extra ?? 0)} cada una</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {carta.salsas.map((s) => {
+                const n = c.extras.find((x) => x.salsaId === s.id)?.cantidad ?? 0;
+                return (
+                  <div key={s.id} className={`flex items-center gap-1 rounded-full border px-1 ${n ? "border-destaque" : "border-linea"}`}>
+                    <button type="button" onClick={() => c.cambiarExtra(s.id, n - 1)} disabled={!n} className="h-9 w-8 disabled:opacity-30" aria-label={`Quitar ${s.nombre} extra`}>
+                      −
+                    </button>
+                    <span className="text-[14px]">
+                      {s.nombre}
+                      {n ? <b className="ml-1 text-destaque">×{n}</b> : null}
+                    </span>
+                    <button type="button" onClick={() => c.cambiarExtra(s.id, n + 1)} disabled={s.agotado} className="h-9 w-8 disabled:opacity-30" aria-label={`Sumar ${s.nombre} extra`}>
+                      +
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </Bloque>
+
+        <Bloque n={2} titulo="Tu salsa de regalo">
+          <p className="text-[15px] text-texto-2">Cada pedido incluye un pote de 2 oz. ¿Cuál quieres?</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Salsa de regalo">
+            {carta.salsas.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                name={i === 0 ? "salsaIncluida" : undefined}
+                aria-checked={f.salsaIncluida === s.id}
+                disabled={s.agotado}
+                onClick={() => pon("salsaIncluida", s.id)}
+                className={`flex h-12 items-center gap-2 rounded-full border-2 pr-4 pl-2 text-[15px] font-semibold transition-colors ${
+                  f.salsaIncluida === s.id ? "border-corona bg-corona text-carbon" : "border-linea hover:border-texto-2 disabled:opacity-40 disabled:hover:border-linea"
+                }`}
+              >
+                <span className="h-7 w-7 rounded-full border border-tinta" style={{ background: s.color }} aria-hidden="true" />
+                {s.nombre}
+                {s.agotado && <span className="text-[12px] text-aviso">agotada</span>}
+              </button>
+            ))}
+          </div>
+          {errores.salsaIncluida && <p className="text-[14px] font-semibold text-aviso">{errores.salsaIncluida}</p>}
+        </Bloque>
+
+        <Bloque n={3} titulo="¿Cómo te lo damos?">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Opcion activa={f.entrega === "delivery"} onClick={() => pon("entrega", "delivery")} titulo="Delivery" detalle={`Te lo llevamos · ${NEGOCIO.demoraMinutos.delivery} min`} />
+            <Opcion activa={f.entrega === "retiro"} onClick={() => pon("entrega", "retiro")} titulo="Retiro" detalle={`Lo buscas en el local · ${NEGOCIO.demoraMinutos.retiro} min`} />
+          </div>
+          {f.entrega === "delivery" ? (
+            <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
+              <Campo etiqueta="Zona" error={errores.zonaId}>
+                <select name="zonaId" value={f.zonaId} onChange={(e) => pon("zonaId", e.target.value)} aria-invalid={!!errores.zonaId} className={claseCampo}>
+                  <option value="">Elige…</option>
+                  {carta.zonas.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.nombre} · {z.detalle} · {pesos(z.costo)}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo etiqueta="Dirección" error={errores.direccion} ayuda="Calle, número, depto y una referencia.">
+                <input
+                  name="direccion"
+                  value={f.direccion}
+                  onChange={(e) => pon("direccion", e.target.value)}
+                  autoComplete="street-address"
+                  maxLength={200}
+                  aria-invalid={!!errores.direccion}
+                  placeholder="Av. Siempre Viva 742, depto 21"
+                  className={claseCampo}
+                />
+              </Campo>
+            </div>
+          ) : (
+            <p className="text-[15px] text-texto-2">Retiras en {NEGOCIO.direccion}.</p>
+          )}
+        </Bloque>
+
+        <Bloque n={4} titulo="¿Para cuándo?">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Opcion
+              activa={f.cuando === "ahora"}
+              onClick={() => abierto && pon("cuando", "ahora")}
+              titulo="Lo antes posible"
+              detalle={abierto ? "Entra directo a la plancha" : `Cerrado ahora · ${horarioTexto()}`}
+            />
+            <Opcion activa={f.cuando === "agendado"} onClick={() => pon("cuando", "agendado")} titulo="Agendar" detalle={`Hasta ${NEGOCIO.agendaMaximoDias} días adelante`} />
+          </div>
+          {f.cuando === "agendado" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo etiqueta="Día" error={errores.fecha}>
+                <select
+                  name="fecha"
+                  value={f.fecha}
+                  onChange={(e) => {
+                    pon("fecha", e.target.value);
+                    pon("minutos", "");
+                  }}
+                  aria-invalid={!!errores.fecha}
+                  className={`${claseCampo} capitalize`}
+                >
+                  <option value="">Elige el día…</option>
+                  {agenda.map((d) => (
+                    <option key={d.fecha} value={d.fecha}>
+                      {d.etiqueta}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo etiqueta="Hora">
+                <select name="minutos" value={f.minutos} onChange={(e) => pon("minutos", e.target.value)} disabled={!dia} className={`${claseCampo} disabled:opacity-50`}>
+                  <option value="">{dia ? "Elige la hora…" : "Primero el día"}</option>
+                  {dia?.horas.map((m) => (
+                    <option key={m} value={m}>
+                      {hhmm(m)}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+            </div>
+          )}
+          {f.cuando === "ahora" && errores.fecha && <p className="text-[14px] font-semibold text-aviso">{errores.fecha}</p>}
+        </Bloque>
+
+        <Bloque n={5} titulo="Tus datos">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Campo etiqueta="Nombre" error={errores.nombre}>
+              <input name="nombre" value={f.nombre} onChange={(e) => pon("nombre", e.target.value)} autoComplete="name" maxLength={80} aria-invalid={!!errores.nombre} className={claseCampo} />
+            </Campo>
+            <Campo etiqueta="Teléfono" error={errores.telefono} ayuda="Te llamamos solo si hay algún problema.">
+              <input
+                name="telefono"
+                value={f.telefono}
+                onChange={(e) => pon("telefono", e.target.value)}
+                autoComplete="tel"
+                inputMode="tel"
+                placeholder="+56 9 1234 5678"
+                aria-invalid={!!errores.telefono}
+                className={claseCampo}
+              />
+            </Campo>
+          </div>
+          <Campo etiqueta="Correo (opcional)" error={errores.email} ayuda="Para mandarte el comprobante.">
+            <input name="email" type="email" value={f.email} onChange={(e) => pon("email", e.target.value)} autoComplete="email" maxLength={120} aria-invalid={!!errores.email} className={claseCampo} />
+          </Campo>
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-linea p-3">
+            <input
+              type="checkbox"
+              name="aceptaPublicidad"
+              checked={f.aceptaPublicidad}
+              onChange={(e) => pon("aceptaPublicidad", e.target.checked)}
+              className="mt-1 h-5 w-5 accent-[var(--color-corona)]"
+            />
+            <span className="text-[15px]">
+              Quiero recibir ofertas de Inka Burger por WhatsApp o correo.
+              <span className="block text-[13px] text-texto-2">Opcional. Puedes pedir que te saquemos cuando quieras.</span>
+            </span>
+          </label>
+          <Campo etiqueta="Algo más que debamos saber (opcional)">
+            <textarea name="notas" value={f.notas} onChange={(e) => pon("notas", e.target.value)} rows={2} maxLength={300} placeholder="Timbre malo, toca la puerta…" className={claseCampo} />
+          </Campo>
+        </Bloque>
+      </div>
+
+      {/* ---------------------------------------------------------- resumen */}
+      <aside id="boleta" className="scroll-mt-20 lg:sticky lg:top-24">
+        <div className="bg-papel px-5 pt-5 pb-7 text-tinta shadow-[0_16px_18px_var(--sombra-fuerte)]">
+          <p className="flex justify-between font-mono text-[12px] font-bold tracking-[0.12em] uppercase">
+            <span>Tu boleta</span>
+            <span>Inka Burger</span>
+          </p>
+          <hr className="my-3 border-t border-dashed border-tinta/35" />
+          <ul className="space-y-1.5 text-[15px]">
+            {cuenta.lineas.map((l) => (
+              <li key={l.productoId} className="flex justify-between gap-3">
+                <span>
+                  {l.cantidad} × {l.producto.nombre}
+                  {l.oferta && <span className="block text-[12px] font-semibold text-lechuga-osc">{l.oferta}</span>}
+                </span>
+                <span className="font-semibold">{pesos(l.monto)}</span>
+              </li>
+            ))}
+            {cuenta.extras.map((x) => (
+              <li key={x.salsaId} className="flex justify-between gap-3">
+                <span>
+                  {x.cantidad} × Salsa {x.salsa.nombre}
+                </span>
+                <span className="font-semibold">{pesos(x.monto)}</span>
+              </li>
+            ))}
+            <li className="flex justify-between gap-3 text-lechuga-osc">
+              <span>1 × Salsa de regalo</span>
+              <span className="font-semibold">{pesos(0)}</span>
+            </li>
+            {cupon && descuento > 0 && (
+              <li className="flex justify-between gap-3 text-lechuga-osc">
+                <span>
+                  Cupón {cupon.codigo} <span className="text-[12px]">({cupon.texto})</span>
+                </span>
+                <span className="font-semibold">−{pesos(descuento)}</span>
+              </li>
+            )}
+            {f.entrega === "delivery" && (
+              <li className="flex justify-between gap-3">
+                <span>Despacho {zona ? `(${zona.nombre})` : ""}</span>
+                <span className="font-semibold">{zona ? pesos(despacho) : "—"}</span>
+              </li>
+            )}
+          </ul>
+          <hr className="my-3 border-t border-dashed border-tinta/35" />
+          <p className="flex items-baseline justify-between">
+            <span className="font-display text-[28px]">Total</span>
+            <span className="font-display text-[40px] leading-none text-contorno">{pesos(total)}</span>
+          </p>
+
+          {cuenta.ahorro > 0 && <p className="mt-2 text-right text-[13px] font-semibold text-lechuga-osc">Te ahorras {pesos(cuenta.ahorro + descuento)}</p>}
+
+          <form
+            className="mt-4 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cod = codigo.trim().toUpperCase();
+              if (cod) void revisarCupon(cod, cuenta.subtotal);
+            }}
+          >
+            {cupon ? (
+              <p className="flex h-11 flex-1 items-center justify-between rounded-md border-2 border-dashed border-lechuga-osc px-3 text-[14px] font-semibold text-lechuga-osc">
+                {cupon.codigo} aplicado
+                <button type="button" onClick={() => setCupon(null)} className="text-tinta/70 underline">
+                  Quitar
+                </button>
+              </p>
+            ) : (
+              <>
+                <input
+                  name="cupon"
+                  value={codigo}
+                  onChange={(e) => setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                  maxLength={20}
+                  placeholder="¿Tienes un código?"
+                  aria-label="Código de descuento"
+                  aria-invalid={!!errores.cupon}
+                  className="h-11 min-w-0 flex-1 rounded-md border-2 border-tinta/30 bg-white px-3 text-[16px] tracking-[0.08em] text-tinta uppercase placeholder:tracking-normal placeholder:normal-case focus:border-tinta focus:outline-none"
+                />
+                <button type="submit" disabled={revisandoCupon || !codigo} className="h-11 rounded-md border-2 border-tinta px-4 font-display text-[20px] tracking-[0.05em] disabled:opacity-40">
+                  {revisandoCupon ? "…" : "Aplicar"}
+                </button>
+              </>
+            )}
+          </form>
+          {errores.cupon && <p className="mt-2 text-[13px] font-semibold text-tomate">{errores.cupon}</p>}
+
+          {errores.general && <p className="mt-4 rounded-md bg-tomate px-3 py-2 text-[14px] font-semibold text-white">{errores.general}</p>}
+
+          <button
+            type="button"
+            onClick={pagar}
+            disabled={enviando || cuenta.agotados.length > 0}
+            className="boton-duro mt-5 flex h-14 w-full items-center justify-center gap-2 border-2 border-tinta bg-corona font-display text-[26px] tracking-[0.05em] text-carbon"
+          >
+            {enviando ? "Abriendo Mercado Pago…" : `Pagar ${pesos(total)}`}
+          </button>
+          <p className="mt-3 text-center text-[13px] text-tinta/75">Pagas en Mercado Pago, con tarjeta o saldo. Vuelves aquí para seguir tu pedido.</p>
+        </div>
+      </aside>
+      <BarraPago total={total} unidades={cuenta.lineas.reduce((n, l) => n + l.cantidad, 0)} />
+    </div>
+  );
+}
+
+/**
+ * En el teléfono la boleta queda al fondo de la página: esta barra lleva el total siempre a la vista
+ * y baja a la boleta con un toque. Se esconde sola cuando la boleta ya se ve.
+ */
+function BarraPago({ total, unidades }: { total: number; unidades: number }) {
+  const [boletaVisible, setBoletaVisible] = useState(true);
+  useEffect(() => {
+    const boleta = document.getElementById("boleta");
+    if (!boleta) return;
+    const o = new IntersectionObserver(([e]) => setBoletaVisible(e.isIntersecting), { rootMargin: "0px 0px -35% 0px" });
+    o.observe(boleta);
+    return () => o.disconnect();
+  }, []);
+  return (
+    <div
+      aria-hidden={boletaVisible}
+      className={`fixed inset-x-0 bottom-0 z-40 border-t-2 border-tinta bg-papel px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-tinta shadow-[0_-10px_24px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-[var(--ease-salto)] lg:hidden ${
+        boletaVisible ? "pointer-events-none translate-y-full" : "translate-y-0"
+      }`}
+    >
+      <div className="mx-auto flex max-w-xl items-center gap-3">
+        <p className="min-w-0 flex-1 leading-none">
+          <span className="block text-[12px] font-semibold text-tinta/70">
+            {unidades} {unidades === 1 ? "producto" : "productos"} · total
+          </span>
+          <span className="font-display text-[30px] text-contorno">{pesos(total)}</span>
+        </p>
+        <button
+          type="button"
+          tabIndex={boletaVisible ? -1 : 0}
+          onClick={() => document.getElementById("boleta")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          className="boton-duro flex h-12 items-center gap-2 border-2 border-tinta bg-corona px-5 font-display text-[22px] tracking-[0.05em] text-carbon"
+        >
+          Ir a pagar ↓
+        </button>
+      </div>
+    </div>
+  );
+}
