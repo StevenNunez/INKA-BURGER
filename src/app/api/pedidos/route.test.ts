@@ -7,6 +7,7 @@ vi.mock("@/lib/carta", () => ({ leerCarta: m.carta }));
 vi.mock("@/lib/correo", () => ({ correoConfigurado: () => false, enviarCorreo: vi.fn(), sitio: () => "https://inka.test" }));
 vi.mock("@/lib/errores-servidor", () => ({ anotarError: vi.fn() }));
 vi.mock("@/lib/mercadopago", () => ({ mercadoPagoConfigurado: () => true, crearPreferencia: m.preferencia, pagosDelPedido: vi.fn() }));
+vi.mock("@/lib/cuenta", () => ({ clienteActual: async () => null }));
 vi.mock("@/lib/supabase/servidor", () => ({ supabaseDeServicioObligatorio: () => m.base.cliente }));
 
 import { hashDe } from "@/lib/pedidos";

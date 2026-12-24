@@ -4,7 +4,7 @@
 
 **Pan casero. Carne de verdad. Hambre resuelta.**
 
-El sitio donde Inka Burger muestra su carta, vende, cobra y recibe pedidos para ahora o agendados.
+El sitio y la app donde Inka Burger muestra su carta, vende, cobra, recibe pedidos para ahora o agendados y avisa en qué van.
 
 Un producto de **[Teo Labs](https://www.teolabs.app)** ®
 
@@ -49,9 +49,12 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | **Pago** | Mercado Pago Checkout Pro: tarjeta de crédito, débito o saldo. |
 | **Seguimiento** | Página privada del pedido (enlace con llave) que se actualiza sola y dice en qué va: pagado → en la plancha → listo / en camino → entregado. |
 | **Seguir mi pedido** | Mientras hay un pedido en curso, el menú del teléfono lleva una marca roja y un botón directo al seguimiento, sin buscar el correo. |
+| **Mis pedidos** | Quien quiere crea su cuenta con su correo y un código, sin clave. Ve sus pedidos en curso y los anteriores, y repite uno con un toque. |
+| **App en el teléfono** | Se instala desde el navegador, sin tienda. Se ofrece después de comprar, con los pasos que corresponden a cada teléfono. |
+| **Avisos** | Notificación cuando el pedido entra a la plancha, está listo o va en camino. En Android y computador basta un toque y no hace falta cuenta; en iPhone, con la app instalada. |
 | **Menú en el teléfono** | Las tres rayitas abren las secciones de la carta, las promos, cómo pedir y el cambio de modo. |
 | **Modo claro y oscuro** | Claro de entrada; el oscuro se elige con un botón y queda guardado. |
-| **Comprobante** | Si deja su correo, le llega la confirmación con el detalle. |
+| **Correos** | Si deja su correo, le llega la confirmación con el detalle, y otro cuando está listo para retirar o va en camino. |
 | **Ayuda** | Desde el seguimiento escribe al local por WhatsApp, con el número de pedido ya escrito, o lo llama. |
 | **Compartir** | El enlace del sitio por WhatsApp o redes muestra el logo de Inka Burger. |
 | **Permiso de publicidad** | Una casilla al pagar, desmarcada: solo quien la marca recibe ofertas. |
@@ -67,7 +70,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | **Cuenta de muestra** | Ve solo pedidos y clientes de ejemplo; el equipo real, solo los de verdad. |
 | **Equipo** | Un administrador da o quita acceso con el correo de la persona, y elige si ve solo los pedidos o todo. La cuenta de soporte técnico sale identificada y no se puede quitar desde ahí. |
 | **Columnas** | Para ahora · Agendados (pasan a «para ahora» 45 minutos antes) · Cerrados hoy. |
-| **Estados** | Un botón para avanzar cada pedido y otro para cancelar. Solo se permiten los cambios que tienen sentido. |
+| **Estados** | Un botón para avanzar cada pedido y otro para cancelar. Solo se permiten los cambios que tienen sentido, y cada uno le avisa al cliente. |
 | **Ventas del día** | Total vendido hoy, sin contar pedidos cancelados ni sin pagar. |
 | **Aviso con sonido** | Un pedido nuevo suena y marca la pestaña, y se repite hasta tocar «Enterado» o pasarlo a la plancha. |
 | **Aviso por correo** | Cada pedido pagado llega al correo del local con el detalle completo. Si el correo no sale, se reintenta solo. |
@@ -99,6 +102,8 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
  Vuelve a /pedido/…  ◀─ (si el aviso no llegó, la página revisa el pago ella misma)
                                        │
  Panel del local ◀─────────────────────┘  a la plancha → listo / en camino → entregado
+                                       │
+ Notificación y correo ◀───────────────┘  en cada paso, a quien los activó
 ```
 
 ---
@@ -109,7 +114,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 2. **Un pedido no llega a cocina sin pago confirmado.** Se marca pagado solo si Mercado Pago dice que el pago está aprobado, es de ese pedido y es por el total exacto en pesos. No basta con que el cliente vuelva al sitio ni con que llegue un aviso. El enlace de pago dura 30 minutos y se cierra si el local cancela.
 3. **El pedido se copia como fue.** Cada línea guarda nombre y precio del momento. Si mañana cambia la carta, los pedidos de ayer no cambian.
 4. **El seguimiento es privado sin cuenta.** El enlace lleva una llave que no se puede adivinar; en la base se guarda solo su huella (hash). También llega en el correo del pedido.
-5. **El cliente no necesita registrarse.** Nombre, teléfono y, si quiere, correo. Las cuentas quedan para el personal del local. El registro de clientes se arma solo con los pedidos pagados, agrupados por teléfono.
+5. **Registrarse es opcional.** Para comprar basta nombre y teléfono; la cuenta se ofrece después, cuando ya sirve. Muestra los pedidos hechos con ella o con su mismo correo, que se comprueba con el código. Nunca se unen por teléfono, porque cualquiera podría escribir el de otra persona. El registro de clientes se arma solo con los pedidos pagados, agrupados por teléfono.
 6. **El stock se mueve una sola vez por pedido.** Se descuenta al confirmarse el pago y se devuelve si el pedido se cancela; el costo de cada insumo es el promedio de sus compras, así el margen siempre está al día.
 7. **Las ofertas no se suman.** De todas las que rigen para un producto se aplica la que deja el menor total, y un código de descuento se aplica sobre el subtotal.
 
@@ -123,6 +128,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | Estilos | Tailwind CSS 4 · Bebas Neue, Inter y JetBrains Mono con `next/font` |
 | Datos y acceso | Supabase (Postgres con RLS, Auth por código) |
 | Pagos | Mercado Pago Checkout Pro (API REST) |
+| App y avisos | PWA instalable · Web Push con claves propias (VAPID) |
 | Correo | SMTP de Teo Labs (Zoho) con nodemailer |
 | Validación | Zod |
 
@@ -151,6 +157,8 @@ src/
 │   ├── page.tsx                 portada: hero, burgers, XXL, sándwiches, salsas, cómo pedir
 │   ├── pedir/                   carrito, datos, entrega, agenda y pago
 │   ├── pedido/[id]/             seguimiento privado del pedido
+│   ├── mi-cuenta/               pedidos y datos del cliente registrado
+│   ├── manifest.ts              lo que permite instalar la app
 │   ├── promos/                  promos de hoy, y una página con imagen propia para compartir cada una
 │   ├── terminos/ · privacidad/  textos legales
 │   ├── panel/                   panel del local: pedidos, carta, insumos, ofertas, clientes, números, local y equipo
@@ -161,6 +169,8 @@ src/
 │       ├── pedidos/             crea el pedido y la preferencia de pago
 │       ├── mercadopago/webhook/ aviso de pagos
 │       ├── codigo/              código de acceso al panel
+│       ├── cuenta/codigo/       código para entrar a Mis pedidos
+│       ├── avisos/              teléfonos que activaron las notificaciones
 │       ├── cupon/               revisa un código de descuento
 │       └── errores/             errores que ve una persona en pantalla
 ├── components/                  cabecera, menú del teléfono, carrito, tarjetas, stickers, papel rasgado…
@@ -168,8 +178,10 @@ src/
 ├── fuentes/                     tipografía de las imágenes para compartir
 ├── pruebas/                     base en memoria para las pruebas
 ├── instrumentation.ts           errores del servidor al registro
-└── proxy.ts                     sesión del panel
+└── proxy.ts                     sesión del panel y de la cuenta del cliente
 public/
+├── sw.js                        recibe los avisos en el teléfono
+├── iconos/                      íconos de la app
 ├── fotos/                       fotos de la carta
 └── marca/                       logo, isotipo y letras de Inka Burger
 ```
@@ -187,6 +199,7 @@ En Vercel (framework Next.js), con estas variables (ver `.env.example`):
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Cobro con Mercado Pago y firma de sus avisos |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS` | Correo saliente (SMTP) |
 | `ADMIN_EMAIL` | Casilla del local; `PEDIDOS_EMAIL` y `AVISO_ERRORES_A` la reemplazan si se quieren separar |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Notificaciones en el teléfono. Se crean una vez: cambiarlas apaga los avisos de todos |
 | `SOPORTE_EMAIL` | Correo de la cuenta de soporte técnico del panel |
 | `PERMITIR_INDEXAR` | `si` al lanzar con dominio y precios definitivos; mientras tanto el sitio no aparece en buscadores |
 
@@ -200,7 +213,8 @@ En Vercel (framework Next.js), con estas variables (ver `.env.example`):
 - Las tablas de pedidos, items, insumos, recetas, ofertas, cupones, clientes, gastos y errores tienen RLS sin políticas: solo el servidor las lee y escribe. La carta solo se lee, y solo lo activo.
 - Cada acción del panel vuelve a revisar en el servidor que quien la hace sea administrador.
 - Los avisos de Mercado Pago se verifican con firma (`MP_WEBHOOK_SECRET`) y el pago siempre se vuelve a consultar con la clave propia.
-- Hay un freno por IP en la creación de pedidos, los códigos de acceso, la revisión de cupones y el reporte de errores.
+- Un pedido solo se abre con su enlace privado o desde la cuenta a la que pertenece. Los avisos se mandan únicamente a los servicios de notificaciones de los navegadores conocidos.
+- Hay un freno por IP en la creación de pedidos, los códigos de acceso, los avisos, la revisión de cupones y el reporte de errores.
 - Los errores quedan agrupados en la tabla `errores`. El primero de cada tipo en producción llega por correo, con un tope por hora.
 - Nadie puede mostrar el sitio ni el panel dentro de otra página.
 - Los pedidos que nunca se pagaron se borran a los 7 días, con sus datos personales. `/privacidad` explica qué se guarda y para qué.

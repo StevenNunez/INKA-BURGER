@@ -26,11 +26,34 @@ export function guardarUltimoPedido(enlace: string) {
 /** Solo si el guardado es ese pedido: abrir uno viejo no borra el que está en curso. */
 export function olvidarPedido(ruta: string) {
   try {
-    if (leerUltimoPedido() !== ruta) return;
+    // Se compara sin la llave: desde la cuenta el pedido se abre sin ella.
+    if (leerUltimoPedido()?.split("?")[0] !== ruta.split("?")[0]) return;
     localStorage.removeItem(CLAVE);
     avisar();
   } catch {
     // Sin localStorage no hay nada que olvidar.
+  }
+}
+
+const PAGANDO = "inka:pagando";
+
+/** Se fue a pagar lo que hay en el carrito: cuando ese pedido (y no otro) aparezca pagado, se vacía. */
+export function anotarPagando(enlace: string) {
+  try {
+    localStorage.setItem(PAGANDO, new URL(enlace, location.origin).pathname);
+  } catch {
+    // Sin localStorage tampoco hay carrito guardado.
+  }
+}
+
+/** ¿El carrito es el de este pedido? Responde que sí una sola vez: mirar un pedido viejo no borra uno nuevo. */
+export function tomarCarritoPagado(ruta: string) {
+  try {
+    if (localStorage.getItem(PAGANDO) !== ruta) return false;
+    localStorage.removeItem(PAGANDO);
+    return true;
+  } catch {
+    return false;
   }
 }
 

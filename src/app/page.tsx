@@ -4,6 +4,7 @@ import Aparece from "@/components/Aparece";
 import BotonAgregar from "@/components/BotonAgregar";
 import CuentaRegresiva from "@/components/CuentaRegresiva";
 import Cabecera from "@/components/Cabecera";
+import FranjaApp from "@/components/FranjaApp";
 import EstadoLocal from "@/components/EstadoLocal";
 import Pie from "@/components/Pie";
 import PildoraPedido from "@/components/PildoraPedido";
@@ -35,6 +36,7 @@ export default async function Inicio() {
   return (
     <>
       <Cabecera />
+      <FranjaApp />
       <PaginaSitio>
       <main>
         {/* ---------------------------------------------------------- hero */}

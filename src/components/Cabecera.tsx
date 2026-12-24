@@ -21,6 +21,7 @@ export default function Cabecera() {
           <Link href="/#salsas" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Salsas</Link>
           <Link href="/promos" transitionTypes={["nav-forward"]} className="transition-colors hover:text-destaque">Promos</Link>
           <Link href="/#como-pedir" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Cómo pedir</Link>
+          <Link href="/mi-cuenta" transitionTypes={["nav-forward"]} className="transition-colors hover:text-destaque">Mis pedidos</Link>
         </nav>
         {/* En el teléfono el modo claro/oscuro va dentro del menú. */}
         <CambioTema className="hidden md:grid" />

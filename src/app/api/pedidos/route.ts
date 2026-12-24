@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { sitio } from "@/lib/correo";
+import { clienteActual } from "@/lib/cuenta";
 import { anotarError } from "@/lib/errores-servidor";
 import { frenar, ipDe } from "@/lib/freno";
 import { crearPreferencia, mercadoPagoConfigurado } from "@/lib/mercadopago";
@@ -42,6 +43,7 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
+    const cliente = await clienteActual();
     const id = randomUUID();
     const token = tokenDePedido(id);
 
@@ -66,6 +68,7 @@ export async function POST(req: Request) {
         costo_despacho: armado.costoDespacho,
         total: armado.total,
         acepta_publicidad: p.aceptaPublicidad,
+        ...(cliente ? { cliente_id: cliente.id } : {}),
       })
       .select("id, numero")
       .single();

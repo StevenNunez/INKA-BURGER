@@ -6,15 +6,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { calcular, useCarrito } from "@/components/Carrito";
 import { CLAVE_CUPON } from "@/components/CuponDelLink";
+import { guardarDatos, leerDatos } from "@/lib/datos-guardados";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
 import { abiertoAhora, opcionesDeAgenda, textoEstado, type Ajustes } from "@/lib/local";
 import { hhmm, NEGOCIO } from "@/lib/negocio";
 import { momentoDeChile } from "@/lib/ofertas";
 import type { Carta } from "@/lib/tipos";
-import { guardarUltimoPedido } from "@/lib/ultimo-pedido";
+import { anotarPagando, guardarUltimoPedido } from "@/lib/ultimo-pedido";
 
-const DATOS = "inka:datos:v1";
 
 type Form = {
   nombre: string;
@@ -98,7 +98,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
     };
     if (typeof window === "undefined") return base;
     try {
-      const guardado = JSON.parse(localStorage.getItem(DATOS) ?? "null") as Partial<Form> | null;
+      const guardado = leerDatos();
       return { ...base, ...(guardado ?? {}), ...(abiertoAhora(ajustes) ? {} : { cuando: "agendado" as const }) };
     } catch {
       return base;
@@ -203,7 +203,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
     setEnviando(true);
     try {
       const { nombre, telefono, email, entrega, zonaId, direccion } = f;
-      localStorage.setItem(DATOS, JSON.stringify({ nombre, telefono, email, entrega, zonaId, direccion }));
+      guardarDatos({ nombre, telefono, email, entrega, zonaId, direccion });
       const r = await fetch("/api/pedidos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -237,7 +237,10 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
         setEnviando(false);
         return;
       }
-      if (datos.seguimiento) guardarUltimoPedido(datos.seguimiento);
+      if (datos.seguimiento) {
+        guardarUltimoPedido(datos.seguimiento);
+        anotarPagando(datos.seguimiento);
+      }
       window.location.href = datos.pago;
     } catch (e) {
       setErrores({ general: mensajeParaPersona(e, "pedir/pagar") });

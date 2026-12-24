@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
+import { avisarCambio } from "@/lib/avisos";
 import { anotarError } from "@/lib/errores-servidor";
 import { vencerPreferencia } from "@/lib/mercadopago";
 import { adminOError, veDemo } from "@/lib/panel";
@@ -66,6 +68,8 @@ export async function cambiarEstado(pedidoId: string, nuevo: EstadoPedido): Prom
     if (e2) await anotarError({ origen: "servidor", donde: "panel/devolverInsumos", error: e2, usuarioId: persona.user_id });
     updateTag("carta");
   }
+  // Después de responder: el panel no espera a los avisos. Uno que nunca se pagó se cancela en silencio.
+  if (p.estado !== "pendiente_pago") after(() => avisarCambio(pedidoId, nuevo));
   revalidatePath("/panel");
   return {};
 }

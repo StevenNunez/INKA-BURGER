@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { revalidateTag } from "next/cache";
+import { avisarCambio } from "./avisos";
 import { leerCarta } from "./carta";
 import { correoConfigurado, enviarCorreo, sitio } from "./correo";
 import { pesos } from "./dinero";
@@ -268,7 +269,7 @@ export async function confirmarPago(pedidoId: string, pagoConocido?: PagoMP): Pr
   if (error) throw error;
   if (marcado) {
     await alPagarse(pedidoId);
-    await avisarPedidoPagado(pedidoId);
+    await Promise.all([avisarPedidoPagado(pedidoId), avisarCambio(pedidoId, "pagado")]);
     return "pagado";
   }
   // Otro proceso lo movió recién: o ya lo marcó pagado con este mismo pago, o el local lo canceló.

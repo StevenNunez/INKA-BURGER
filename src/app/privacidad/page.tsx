@@ -13,6 +13,8 @@ export default function Privacidad() {
         <li><b>Nombre y teléfono:</b> para preparar tu pedido y ubicarte si hay un problema.</li>
         <li><b>Dirección, solo si pides delivery:</b> para llevarte el pedido.</li>
         <li><b>Correo, si quieres dejarlo:</b> para mandarte la confirmación y el enlace de seguimiento.</li>
+        <li><b>Tu cuenta, si creas una:</b> tu correo, nombre y teléfono, para mostrarte tus pedidos. No usa clave: entras con un código.</li>
+        <li><b>Avisos en el teléfono, si los activas:</b> una dirección que entrega tu navegador, solo para notificarte de tus pedidos. Los apagas cuando quieras en Mis pedidos.</li>
         <li><b>Lo que pediste y tus notas:</b> para prepararlo y llevar las cuentas del local.</li>
       </ul>
       <p>También llevamos un registro de cuántas veces nos has comprado, agrupado por teléfono.</p>
@@ -21,13 +23,13 @@ export default function Privacidad() {
       <h2>Tu tarjeta</h2>
       <p>Pagas en Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta: solo recibimos la confirmación del pago, su monto y su número.</p>
       <h2>Con quién se comparten</h2>
-      <p>No vendemos tus datos. Los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento) y Zoho (correo). Algunos guardan la información fuera de Chile.</p>
+      <p>No vendemos tus datos. Los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
       <h2>Cuánto los guardamos</h2>
       <p>Los pedidos que nunca se pagaron se borran a los pocos días. Los pagados quedan como registro de ventas del local.</p>
       <h2>Lo que queda en tu teléfono o computador</h2>
-      <p>Tu carrito, los datos con que pediste la última vez y tu preferencia de colores se guardan en tu propio navegador, para no pedírtelos de nuevo. Se borran al limpiar los datos del sitio. No usamos cookies de publicidad.</p>
+      <p>Tu carrito, los datos con que pediste la última vez y tu preferencia de colores se guardan en tu propio navegador, para no pedírtelos de nuevo. Se borran al limpiar los datos del sitio. Si entras a tu cuenta, una cookie mantiene tu sesión. No usamos cookies de publicidad.</p>
       <h2>Tus derechos</h2>
-      <p>Puedes pedirnos ver tus datos, corregirlos, borrarlos, llevártelos u oponerte a que los usemos. Escríbenos o llámanos por los medios de arriba.</p>
+      <p>Puedes pedirnos ver tus datos, corregirlos, borrarlos (tu cuenta incluida), llevártelos u oponerte a que los usemos. Escríbenos o llámanos por los medios de arriba.</p>
     </PaginaLegal>
   );
 }

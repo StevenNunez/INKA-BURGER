@@ -31,6 +31,7 @@ export default async function Pie() {
         <Link href="/#salsas" className="hover:text-texto">Salsas</Link>
         <Link href="/promos" className="hover:text-texto">Promos</Link>
         <Link href="/pedir" transitionTypes={["nav-forward"]} className="hover:text-texto">Tu pedido</Link>
+        <Link href="/mi-cuenta" className="hover:text-texto">Mis pedidos</Link>
         {ajustes.instagram && <a href={ajustes.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-texto">Instagram</a>}
       </nav>
 

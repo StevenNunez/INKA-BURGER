@@ -11,6 +11,7 @@ const ENLACES: [href: string, texto: string, direccion: "nav-back" | "nav-forwar
   ["/#salsas", "Salsas", "nav-back"],
   ["/promos", "Promos", "nav-forward"],
   ["/#como-pedir", "Cómo pedir", "nav-back"],
+  ["/mi-cuenta", "Mis pedidos", "nav-forward"],
 ];
 
 /**

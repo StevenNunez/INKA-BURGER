@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   description:
     "Burgers artesanales solo para delivery y retiro: pan brioche casero, papas al hilo, sándwiches calientes y salsas de autor. Pide en línea, paga con Mercado Pago y recibe o retira.",
   robots: process.env.PERMITIR_INDEXAR === "si" ? undefined : { index: false, follow: false },
+  appleWebApp: { capable: true, title: "Inka Burger", statusBarStyle: "default" },
   // La imagen al compartir (WhatsApp, Instagram, Facebook) es app/opengraph-image.jpg: el logo al centro.
   openGraph: { type: "website", locale: "es_CL", siteName: "Inka Burger", url: "/" },
 };

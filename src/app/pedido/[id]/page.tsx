@@ -2,17 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import AlDia from "@/components/AlDia";
+import Avisos from "@/components/Avisos";
 import Cabecera from "@/components/Cabecera";
+import EntrarCuenta from "@/components/EntrarCuenta";
 import Pie from "@/components/Pie";
 import { EsqueletoQueSale, PaginaSitio, Revelar } from "@/components/Transicion";
 import { obtenerAjustes } from "@/lib/ajustes";
 import { enlaceWhatsApp } from "@/lib/crm";
+import { clienteActual, esSuyo } from "@/lib/cuenta";
 import { pesos } from "@/lib/dinero";
 import { anotarError } from "@/lib/errores-servidor";
 import { fechaLarga, NEGOCIO } from "@/lib/negocio";
 import { confirmarPago, tokenValido } from "@/lib/pedidos";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 import { NOMBRE_ESTADO, type EstadoPedido } from "@/lib/tipos";
+import GuardarPedido from "./GuardarPedido";
 import Vigilar from "./Vigilar";
 
 export const metadata: Metadata = { title: "Tu pedido", robots: { index: false } };
@@ -65,8 +70,11 @@ async function Contenido({ params, searchParams }: Props) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const sb = supabaseDeServicioObligatorio();
-  const { data: p } = await sb.from("pedidos").select("*").eq("id", id).maybeSingle();
-  if (!p || !tokenValido(t, p.token_hash)) notFound();
+  const [{ data: p }, cliente] = await Promise.all([sb.from("pedidos").select("*").eq("id", id).maybeSingle(), clienteActual()]);
+  // Se abre con el enlace privado, o con la cuenta a la que pertenece.
+  const conEnlace = !!p && tokenValido(t, p.token_hash);
+  const suyo = !!p && esSuyo(p, cliente);
+  if (!p || !(conEnlace || suyo)) notFound();
 
   // Volviendo de Mercado Pago (o si el aviso no llegó), se revisa el pago aquí mismo.
   let estado = p.estado as EstadoPedido;
@@ -81,6 +89,7 @@ async function Contenido({ params, searchParams }: Props) {
   const [{ data: items }, { telefono }] = await Promise.all([sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota, oferta").eq("pedido_id", id).order("id"), obtenerAjustes()]);
   const pasos = PASOS[p.entrega as "delivery" | "retiro"];
   const actual = pasos.indexOf(estado);
+  const enCurso = estado !== "entregado" && estado !== "cancelado" && estado !== "pendiente_pago";
   const primerNombre = String(p.nombre).split(" ")[0];
 
   return (
@@ -89,6 +98,7 @@ async function Contenido({ params, searchParams }: Props) {
       <PaginaSitio>
       <main className="px-4 pt-8 pb-16 sm:px-6 sm:pt-12">
         <Vigilar estado={estado} />
+        <AlDia cada={estado === "pendiente_pago" ? 8_000 : enCurso ? 30_000 : 0} />
         <div className="mx-auto max-w-2xl">
           <p className="font-mono text-[12px] font-bold tracking-[0.2em] text-destaque uppercase">Pedido #{p.numero}</p>
           {estado === "pendiente_pago" ? (
@@ -109,7 +119,7 @@ async function Contenido({ params, searchParams }: Props) {
           ) : (
             <>
               <h1 className="mt-2 font-display text-[clamp(48px,9vw,80px)] leading-[0.9]">
-                ¡Listo, <span className="text-destaque">{primerNombre}</span>!
+                ¡Gracias, <span className="text-destaque">{primerNombre}</span>!
               </h1>
               <p className="mt-4 text-[17px] text-texto/85">
                 {estado === "pagado" && p.cuando === "agendado" && p.agendado_para
@@ -130,6 +140,8 @@ async function Contenido({ params, searchParams }: Props) {
               </ol>
             </>
           )}
+
+          {enCurso && <Avisos pedidoId={id} token={conEnlace ? t : undefined} conCuenta={!!cliente} />}
 
           <div className="mt-10 bg-papel px-5 pt-5 pb-7 text-tinta shadow-[0_16px_18px_var(--sombra-fuerte)]">
             <p className="flex justify-between font-mono text-[12px] font-bold tracking-[0.12em] uppercase">
@@ -191,7 +203,23 @@ async function Contenido({ params, searchParams }: Props) {
               </a>
             </div>
           )}
-          <p className="mt-6 text-[14px] text-texto-2">Guarda esta página: con este enlace puedes ver tu pedido cuando quieras.</p>
+          {suyo ? (
+            <Link href="/mi-cuenta" transitionTypes={["nav-back"]} className="mt-6 inline-flex min-h-11 items-center font-semibold text-destaque underline underline-offset-4">
+              Ver todos mis pedidos
+            </Link>
+          ) : (
+            <>
+              {cliente && !p.cliente_id && t && <GuardarPedido pedido={{ id, t }} />}
+              {!cliente && estado !== "pendiente_pago" && t && (
+                <section className="mt-10 rounded-lg border border-linea bg-superficie p-6">
+                  <h2 className="font-display text-[30px] leading-none">Guarda tus pedidos en tu cuenta</h2>
+                  <p className="mt-2 mb-4 text-[15px] text-texto-2">Mira en qué van desde cualquier teléfono y pide de nuevo con un toque. Sin clave: te mandamos un código.</p>
+                  <EntrarCuenta pedido={{ id, t }} />
+                </section>
+              )}
+              <p className="mt-6 text-[14px] text-texto-2">Guarda esta página: con este enlace puedes ver tu pedido cuando quieras.</p>
+            </>
+          )}
         </div>
       </main>
       </PaginaSitio>

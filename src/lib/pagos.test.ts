@@ -8,8 +8,11 @@ const m = vi.hoisted(() => ({
   pagos: vi.fn(),
   vencer: vi.fn(),
   error: vi.fn(),
+  aviso: vi.fn(),
   demo: false,
 }));
+vi.mock("next/server", () => ({ after: (f: () => unknown) => f() }));
+vi.mock("./avisos", () => ({ avisarCambio: m.aviso }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("./carta", () => ({ leerCarta: vi.fn() }));
 vi.mock("./correo", () => ({ correoConfigurado: () => true, enviarCorreo: m.correo, sitio: () => "https://inka.test" }));
@@ -33,7 +36,7 @@ const asuntos = () => m.correo.mock.calls.map(([c]) => c.asunto as string);
 
 beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "clave-de-prueba");
-  for (const f of [m.correo, m.pagos, m.vencer, m.error]) f.mockReset().mockResolvedValue(undefined);
+  for (const f of [m.correo, m.pagos, m.vencer, m.error, m.aviso]) f.mockReset().mockResolvedValue(undefined);
   m.pagos.mockResolvedValue([]);
   m.base = baseFalsa(
     {
@@ -82,6 +85,15 @@ it("un segundo pago queda como duplicado, y se resuelve solo al devolverlo", asy
 it("un pago por otro monto no marca el pedido, pero no se pierde", async () => {
   expect(await confirmarPago(ID, pago({ transaction_amount: 100 }))).toBe("pendiente_pago");
   expect(porRevisar()).toEqual(["monto"]);
+});
+
+it("avisa al cliente al pagarse y en cada cambio, pero no si se cancela uno sin pagar", async () => {
+  await cambiarEstado(ID, "cancelado");
+  expect(m.aviso).not.toHaveBeenCalled();
+  pedido().estado = "pendiente_pago";
+  await confirmarPago(ID, pago());
+  await cambiarEstado(ID, "en_preparacion");
+  expect(m.aviso.mock.calls).toEqual([[ID, "pagado"], [ID, "en_preparacion"]]);
 });
 
 it("ignora un pago de otro pedido", async () => {
