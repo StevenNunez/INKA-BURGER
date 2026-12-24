@@ -38,19 +38,24 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | | |
 |---|---|
 | **Carta** | Burgers, sándwiches y combos con foto, descripción y precio, leídos de la base. La Tocinathor XXL tiene su propia sección. |
-| **Ofertas** | Precio rebajado (tachado en la carta), porcentaje y 2x1, en los días y horas que fije el local, con una franja «Hoy» en la portada. Si a un producto le tocan dos, se aplica la que más le conviene al cliente. |
+| **Ofertas** | Precio rebajado (tachado en la carta), porcentaje y 2x1, en los días y horas que fije el local, con una franja «Hoy» en la portada y todas juntas en `/promos`. Si a un producto le tocan dos, se aplica la que más le conviene al cliente. |
+| **Promos flash** | Ofertas por pocas horas, con cuenta regresiva; se apagan solas al terminar. |
 | **Agotados** | Lo que no alcanza en bodega se ve en gris y no se puede pedir. |
-| **Códigos de descuento** | Se escriben al pagar; pueden tener compra mínima, fechas y límite de usos. |
+| **Códigos de descuento** | Se escriben al pagar; pueden tener compra mínima, fechas y límite de usos. Un link con el código lo deja aplicado solo. |
 | **Salsas de autor** | Una de regalo en cada pedido (pote de 2 oz); las extra se suman al carrito. |
 | **Carrito** | Se guarda en el navegador. Permite cambiar cantidades y anotar por producto («sin cebolla»). |
 | **Entrega** | Delivery por zona (cada una con su costo) o retiro en el local. |
 | **Agenda** | «Lo antes posible» dentro del horario, o un día y hora de los próximos 7 días, con al menos una hora de anticipación. Fuera de horario solo se puede agendar, y los días que el local no abre no se ofrecen. |
 | **Pago** | Mercado Pago Checkout Pro: tarjeta de crédito, débito o saldo. |
-| **Seguimiento** | Página privada del pedido (enlace con token) que se actualiza sola: pagado → en la plancha → listo / en camino → entregado. |
+| **Seguimiento** | Página privada del pedido (enlace con llave) que se actualiza sola y dice en qué va: pagado → en la plancha → listo / en camino → entregado. |
+| **Seguir mi pedido** | Mientras hay un pedido en curso, el menú del teléfono lleva una marca roja y un botón directo al seguimiento, sin buscar el correo. |
+| **Menú en el teléfono** | Las tres rayitas abren las secciones de la carta, las promos, cómo pedir y el cambio de modo. |
+| **Modo claro y oscuro** | Claro de entrada; el oscuro se elige con un botón y queda guardado. |
 | **Comprobante** | Si deja su correo, le llega la confirmación con el detalle. |
 | **Ayuda** | Desde el seguimiento escribe al local por WhatsApp, con el número de pedido ya escrito, o lo llama. |
 | **Compartir** | El enlace del sitio por WhatsApp o redes muestra el logo de Inka Burger. |
 | **Permiso de publicidad** | Una casilla al pagar, desmarcada: solo quien la marca recibe ofertas. |
+| **Términos y privacidad** | Cómo se compra, qué pasa si algo sale mal y qué datos se guardan, en lenguaje simple. |
 
 ### Para el local (`/panel`)
 
@@ -146,8 +151,11 @@ src/
 │   ├── page.tsx                 portada: hero, burgers, XXL, sándwiches, salsas, cómo pedir
 │   ├── pedir/                   carrito, datos, entrega, agenda y pago
 │   ├── pedido/[id]/             seguimiento privado del pedido
-│   ├── panel/                   panel del local: pedidos, carta, insumos, ofertas, clientes y números
+│   ├── promos/                  promos de hoy, y una página con imagen propia para compartir cada una
+│   ├── terminos/ · privacidad/  textos legales
+│   ├── panel/                   panel del local: pedidos, carta, insumos, ofertas, clientes, números, local y equipo
 │   ├── opengraph-image.jpg      vista previa al compartir por WhatsApp o redes (logo al centro)
+│   ├── sitemap.ts               páginas para los buscadores
 │   ├── robots.ts                sin indexar hasta que PERMITIR_INDEXAR sea «si»; las vistas previas al compartir sí pasan
 │   └── api/
 │       ├── pedidos/             crea el pedido y la preferencia de pago
@@ -155,8 +163,10 @@ src/
 │       ├── codigo/              código de acceso al panel
 │       ├── cupon/               revisa un código de descuento
 │       └── errores/             errores que ve una persona en pantalla
-├── components/                  carrito, tarjetas, stickers, papel rasgado…
+├── components/                  cabecera, menú del teléfono, carrito, tarjetas, stickers, papel rasgado…
 ├── lib/                         carta, ofertas, pedidos, costos, CRM, Mercado Pago, correo, horario, errores
+├── fuentes/                     tipografía de las imágenes para compartir
+├── pruebas/                     base en memoria para las pruebas
 ├── instrumentation.ts           errores del servidor al registro
 └── proxy.ts                     sesión del panel
 public/

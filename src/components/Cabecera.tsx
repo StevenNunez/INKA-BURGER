@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import CambioTema from "./CambioTema";
 import { useCarrito } from "./Carrito";
+import MenuMovil from "./MenuMovil";
 
 export default function Cabecera() {
   const { unidades, listo } = useCarrito();
@@ -21,11 +22,12 @@ export default function Cabecera() {
           <Link href="/promos" transitionTypes={["nav-forward"]} className="transition-colors hover:text-destaque">Promos</Link>
           <Link href="/#como-pedir" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Cómo pedir</Link>
         </nav>
-        <CambioTema className="ml-auto md:ml-0" />
+        {/* En el teléfono el modo claro/oscuro va dentro del menú. */}
+        <CambioTema className="hidden md:grid" />
         <Link
           href="/pedir"
           transitionTypes={["nav-forward"]}
-          className="flex h-11 shrink-0 items-center gap-2 border-2 border-tinta bg-corona px-4 whitespace-nowrap font-display text-[21px] tracking-[0.05em] text-carbon transition-transform hover:-translate-y-0.5"
+          className="ml-auto flex h-11 md:ml-0 shrink-0 items-center gap-2 border-2 border-tinta bg-corona px-4 whitespace-nowrap font-display text-[21px] tracking-[0.05em] text-carbon transition-transform hover:-translate-y-0.5"
         >
           Mi pedido
           <span
@@ -36,6 +38,7 @@ export default function Cabecera() {
             {listo ? unidades : 0}
           </span>
         </Link>
+        <MenuMovil />
       </div>
     </header>
   );

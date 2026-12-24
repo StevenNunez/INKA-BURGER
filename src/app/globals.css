@@ -216,6 +216,20 @@ body {
 .despliega {
   animation: despliegue 0.28s var(--ease-salto) both;
 }
+/* Menú del teléfono (components/MenuMovil.tsx): entra desde la derecha y la página de atrás no se mueve. */
+.menu-movil[open] {
+  animation: menu-entra 0.28s var(--ease-salto) both;
+}
+.menu-movil::backdrop {
+  background: rgba(20, 11, 7, 0.55);
+}
+html:has(.menu-movil[open]) {
+  overflow: hidden;
+}
+@keyframes menu-entra {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
 /* Barras de gráficos: crecen desde su base al aparecer. */
 @keyframes crecer {
   from { transform: scaleY(0); }

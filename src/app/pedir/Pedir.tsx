@@ -12,6 +12,7 @@ import { abiertoAhora, opcionesDeAgenda, textoEstado, type Ajustes } from "@/lib
 import { hhmm, NEGOCIO } from "@/lib/negocio";
 import { momentoDeChile } from "@/lib/ofertas";
 import type { Carta } from "@/lib/tipos";
+import { guardarUltimoPedido } from "@/lib/ultimo-pedido";
 
 const DATOS = "inka:datos:v1";
 
@@ -236,7 +237,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
         setEnviando(false);
         return;
       }
-      if (datos.seguimiento) localStorage.setItem("inka:ultimo-pedido", datos.seguimiento);
+      if (datos.seguimiento) guardarUltimoPedido(datos.seguimiento);
       window.location.href = datos.pago;
     } catch (e) {
       setErrores({ general: mensajeParaPersona(e, "pedir/pagar") });

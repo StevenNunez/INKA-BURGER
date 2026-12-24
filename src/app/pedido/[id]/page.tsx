@@ -22,6 +22,15 @@ const PASOS: Record<"delivery" | "retiro", EstadoPedido[]> = {
   retiro: ["pagado", "en_preparacion", "listo", "entregado"],
 };
 
+/** En qué va, dicho en una frase. Lo agendado que aún no se prepara lleva su propia fecha. */
+const QUE_PASA: Partial<Record<EstadoPedido, string>> = {
+  pagado: "Tu pedido está pagado y en cola para la plancha.",
+  en_preparacion: "Tu pedido está en la plancha.",
+  listo: "Tu pedido está listo: ya puedes pasar a buscarlo.",
+  en_camino: "Tu pedido va en camino.",
+  entregado: "Tu pedido está entregado. ¡Que lo disfrutes!",
+};
+
 function Esqueleto() {
   return (
     <main className="mx-auto max-w-2xl px-4 pt-24" aria-busy="true">
@@ -103,9 +112,12 @@ async function Contenido({ params, searchParams }: Props) {
                 ¡Listo, <span className="text-destaque">{primerNombre}</span>!
               </h1>
               <p className="mt-4 text-[17px] text-texto/85">
-                {p.cuando === "agendado" && p.agendado_para
+                {estado === "pagado" && p.cuando === "agendado" && p.agendado_para
                   ? `Tu pedido está pagado y agendado para el ${fechaLarga(p.agendado_para)}.`
-                  : "Tu pedido está pagado y entra a la plancha. Esta página se actualiza sola."}
+                  : estado === "listo" && p.entrega === "delivery"
+                    ? "Tu pedido está listo y por salir."
+                    : QUE_PASA[estado]}
+                {estado !== "entregado" && " Esta página se actualiza sola."}
               </p>
 
               <ol className="mt-8 grid grid-cols-4 gap-2" aria-label="En qué va tu pedido">
