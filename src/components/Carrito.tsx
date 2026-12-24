@@ -52,7 +52,7 @@ function suscribir(o: () => void) {
 
 type Api = Estado & {
   listo: boolean;
-  agregar: (productoId: string) => void;
+  agregar: (productoId: string, cuantas?: number) => void;
   cambiar: (productoId: string, cantidad: number) => void;
   anotar: (productoId: string, nota: string) => void;
   cambiarExtra: (salsaId: string, cantidad: number) => void;
@@ -70,14 +70,14 @@ export function ProveedorCarrito({ children }: { children: ReactNode }) {
   const estado = guardado ?? VACIO;
   const [pulso, setPulso] = useState(0);
 
-  const agregar = useCallback((productoId: string) => {
+  const agregar = useCallback((productoId: string, cuantas = 1) => {
     escribir((e) => {
       const ya = e.items.find((i) => i.productoId === productoId);
       return {
         ...e,
         items: ya
-          ? e.items.map((i) => (i.productoId === productoId ? { ...i, cantidad: Math.min(20, i.cantidad + 1) } : i))
-          : [...e.items, { productoId, cantidad: 1 }],
+          ? e.items.map((i) => (i.productoId === productoId ? { ...i, cantidad: Math.min(20, i.cantidad + cuantas) } : i))
+          : [...e.items, { productoId, cantidad: Math.min(20, cuantas) }],
       };
     });
     setPulso(Date.now());

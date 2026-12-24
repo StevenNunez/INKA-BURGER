@@ -1,6 +1,8 @@
 import "server-only";
 
 import nodemailer from "nodemailer";
+import { leerAjustes } from "./ajustes";
+import { AJUSTES_BASE } from "./local";
 import { NEGOCIO } from "./negocio";
 
 export const escapar = (s: string) =>
@@ -59,6 +61,9 @@ export interface CorreoDatos {
 /** Correo con la cara de Inka Burger: cabecera carbón con el logo, franja dorada, tarjeta y pie con Teo Labs. */
 export async function enviarCorreo(d: CorreoDatos) {
   const { host, port, user, pass } = smtp();
+  // El teléfono del pie es un detalle: que no se pueda leer no deja a nadie sin su correo.
+  const { telefono } = await leerAjustes().catch(() => AJUSTES_BASE);
+  const pie = [NEGOCIO.nombre, telefono].filter(Boolean).join(" · ");
   const filas = d.resumen
     .map(
       ([k, v]) =>
@@ -92,7 +97,7 @@ ${d.codigo ? `<div style="background:#140b07;padding:16px;text-align:center;font
 ${d.boton ? `<a href="${escapar(d.boton.url)}" style="display:inline-block;background:#f1c600;color:#140b07;font-weight:800;text-decoration:none;padding:14px 24px;font-size:15px;border:2px solid #24140c">${escapar(d.boton.texto)}</a>` : ""}
 </td></tr>
 <tr><td style="background:#22130c;padding:16px 24px;font-size:12px;color:#b8a898;line-height:1.7">
-${escapar(NEGOCIO.nombre)} · ${escapar(NEGOCIO.direccion)} · ${escapar(NEGOCIO.telefono)}<br>
+${escapar(pie)}<br>
 Enviado desde <a href="${escapar(url)}" style="color:#f1c600">${escapar(url.replace(/^https?:\/\//, ""))}</a><br>
 Desarrollado por <a href="https://www.teolabs.app" target="_blank" rel="noopener noreferrer" style="text-decoration:none">${teoLabsDegradado()}</a> ®
 </td></tr></table></td></tr></table></body></html>`;
@@ -108,7 +113,7 @@ Desarrollado por <a href="https://www.teolabs.app" target="_blank" rel="noopener
     ...(d.codigo ? ["", d.codigo] : []),
     ...(d.boton ? ["", `${d.boton.texto}: ${d.boton.url}`] : []),
     "",
-    `${NEGOCIO.nombre} · ${NEGOCIO.direccion}`,
+    pie,
     "Desarrollado por Teo Labs ® — https://www.teolabs.app",
   ].join("\n");
 

@@ -50,9 +50,16 @@ export type Oferta = {
   dias: number[] | null; // 1 = lunes … 7 = domingo
   hora_desde: number | null; // minutos del día
   hora_hasta: number | null;
+  /** Promo flash: ventana exacta (ISO). Se suma a días, horas y fechas. */
+  inicio: string | null;
+  fin: string | null;
+  /** Dirección del link para compartir: /promos/<slug>. */
+  slug: string;
+  /** Foto propia; sin ella se usa la del producto. */
+  foto?: string | null;
 };
 
-export type Carta = { productos: Producto[]; salsas: Salsa[]; zonas: Zona[]; ofertas: Oferta[]; ofertasVigentes?: string[] };
+export type Carta = { productos: Producto[]; salsas: Salsa[]; zonas: Zona[]; ofertas: Oferta[]; ofertasVigentes?: string[]; ofertasMasTarde?: string[]; ofertasTerminadas?: string[] };
 
 export const ESTADOS = ["pendiente_pago", "pagado", "en_preparacion", "listo", "en_camino", "entregado", "cancelado"] as const;
 export type EstadoPedido = (typeof ESTADOS)[number];

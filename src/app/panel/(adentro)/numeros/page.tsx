@@ -4,9 +4,10 @@ import { Suspense } from "react";
 import { EsqueletoQueSale, Revelar, SeccionPanel } from "@/components/Transicion";
 import { calculadoraDeCostos, margen, nivelDeMargen, type FilaCombo, type FilaReceta, type InsumoCosto } from "@/lib/costos";
 import { pesos } from "@/lib/dinero";
-import { horaDeChile, instanteDeChile, NEGOCIO } from "@/lib/negocio";
-import { exigirPersonal } from "@/lib/panel";
+import { horaDeChile, inicioDelDia, NEGOCIO } from "@/lib/negocio";
+import { exigirPersonal, veDemo } from "@/lib/panel";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
+import { todas } from "@/lib/todas";
 import { Caja, Cifra, EsqueletoSeccion, Encabezado, Hoja, Insignia, Vacio } from "../../ui";
 import Gastos from "./Gastos";
 import Margenes, { type FilaMargen } from "./Margenes";
@@ -58,6 +59,9 @@ function rango(p: Periodo, hoy: string): { desde: string; hasta: string } {
 const diaMes = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${f}T12:00:00Z`));
 const diaCorto = (f: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", weekday: "short", day: "numeric" }).format(new Date(`${f}T12:00:00Z`));
 
+/** Un pago que Mercado Pago devolvió o que reclamaron ya no es una venta. */
+const seDevolvio = (p: { pagos_por_revisar: { motivo: string }[] }) => p.pagos_por_revisar.some((x) => x.motivo === "devuelto");
+
 type PedidoNum = {
   total: number;
   subtotal: number;
@@ -66,41 +70,59 @@ type PedidoNum = {
   creado_en: string;
   salsa_incluida: string;
   es_demo: boolean;
+  pagos_por_revisar: { motivo: string }[];
   pedido_items: { tipo: "producto" | "salsa_extra"; ref_id: string; nombre: string; cantidad: number; precio_unit: number }[];
 };
 
 async function Contenido({ searchParams }: Props) {
-  await exigirPersonal(true);
+  const demo = veDemo(await exigirPersonal(true));
   const { p: crudo } = await searchParams;
   const periodo: Periodo = crudo && crudo in PERIODOS ? (crudo as Periodo) : "7d";
   const hoy = horaDeChile().fecha;
   const r = rango(periodo, hoy);
-  const desde = instanteDeChile(r.desde, 0)!.toISOString();
-  const hasta = instanteDeChile(r.hasta, 0)!.toISOString();
+  const desde = inicioDelDia(r.desde).toISOString();
+  const hasta = inicioDelDia(r.hasta).toISOString();
   const mes = rango("mes", hoy);
 
   const sb = supabaseDeServicioObligatorio();
   const [pd, i, re, c, pr, g, pm] = await Promise.all([
-    sb
+    todas((a, b) =>
+     sb
       .from("pedidos")
-      .select("total, subtotal, descuento, costo_despacho, creado_en, salsa_incluida, es_demo, pedido_items(tipo, ref_id, nombre, cantidad, precio_unit)")
+      .select("total, subtotal, descuento, costo_despacho, creado_en, salsa_incluida, es_demo, pagos_por_revisar(motivo), pedido_items(tipo, ref_id, nombre, cantidad, precio_unit)")
+      .eq("es_demo", demo)
       .not("estado", "in", "(pendiente_pago,cancelado)")
       .gte("creado_en", desde)
       .lt("creado_en", hasta)
-      .limit(10000),
+      .order("creado_en")
+      .order("id")
+      .range(a, b),
+    ),
     sb.from("insumos").select("id, nombre, unidad, costo_unitario, stock, stock_minimo"),
     sb.from("recetas").select("item_tipo, item_id, insumo_id, cantidad"),
     sb.from("combo_componentes").select("combo_id, producto_id, cantidad"),
     sb.from("productos").select("id, nombre, precio, categoria, activo").order("categoria").order("orden"),
     sb.from("gastos_fijos").select("nombre, monto").order("orden"),
-    sb.from("pedidos").select("total").not("estado", "in", "(pendiente_pago,cancelado)").gte("creado_en", instanteDeChile(mes.desde, 0)!.toISOString()),
+    todas((a, b) =>
+      sb
+        .from("pedidos")
+        .select("total, pagos_por_revisar(motivo)")
+        .eq("es_demo", demo)
+        .not("estado", "in", "(pendiente_pago,cancelado)")
+        .gte("creado_en", inicioDelDia(mes.desde).toISOString())
+        .order("creado_en")
+        .order("id")
+        .range(a, b),
+    ),
   ]);
   const error = pd.error ?? i.error ?? re.error ?? c.error ?? pr.error ?? g.error ?? pm.error;
   if (error) throw error;
 
   const insumos = (i.data ?? []).map((x) => ({ ...x, costo_unitario: Number(x.costo_unitario), stock: Number(x.stock), stock_minimo: Number(x.stock_minimo) })) as InsumoCosto[];
   const { costoDe, tieneReceta } = calculadoraDeCostos(insumos, (re.data ?? []) as FilaReceta[], (c.data ?? []) as FilaCombo[]);
-  const pedidos = (pd.data ?? []) as PedidoNum[];
+  const todosLosPedidos = pd.data as PedidoNum[];
+  const pedidos = todosLosPedidos.filter((p) => !seDevolvio(p));
+  const devueltos = todosLosPedidos.length - pedidos.length;
 
   // ---- totales del período
   let ventas = 0,
@@ -143,7 +165,7 @@ async function Contenido({ searchParams }: Props) {
   // ---- punto de equilibrio del mes
   const gastos = (g.data ?? []) as { nombre: string; monto: number }[];
   const fijos = gastos.reduce((s, x) => s + x.monto, 0);
-  const ventasMes = (pm.data ?? []).reduce((s, x) => s + x.total, 0);
+  const ventasMes = pm.data.filter((p) => !seDevolvio(p)).reduce((s, x) => s + x.total, 0);
   const equilibrio = pctMargen > 0 ? Math.round(fijos / (pctMargen / 100)) : null;
 
   // ---- márgenes de la carta
@@ -168,6 +190,7 @@ async function Contenido({ searchParams }: Props) {
           ))}
         </nav>
       </Encabezado>
+      {devueltos > 0 && <p className="mt-3 text-[13px] text-texto-2">{devueltos === 1 ? "1 pedido con el pago devuelto no suma." : `${devueltos} pedidos con el pago devuelto no suman.`}</p>}
       {hayDemo && <p className="mt-3 text-[13px] text-texto-2">Incluye pedidos de la cuenta demo.</p>}
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">

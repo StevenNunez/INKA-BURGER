@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { EsqueletoQueSale, Revelar, SeccionPanel } from "@/components/Transicion";
 import { exigirPersonal } from "@/lib/panel";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
+import { todas } from "@/lib/todas";
 import { EsqueletoSeccion, Hoja } from "../../ui";
 import Inventario, { type InsumoFila, type Movimiento } from "./Inventario";
 
@@ -37,7 +38,7 @@ async function cargar() {
   const [i, m, v, r, p, s] = await Promise.all([
     sb.from("insumos").select("id, nombre, unidad, stock, stock_minimo, costo_unitario, activo").order("nombre"),
     sb.from("movimientos_insumo").select("id, insumo_id, tipo, cantidad, costo_total, nota, creado_en, pedido_id").neq("tipo", "venta").order("creado_en", { ascending: false }).limit(60),
-    sb.from("movimientos_insumo").select("insumo_id, cantidad").eq("tipo", "venta").gte("creado_en", desde),
+    todas((a, b) => sb.from("movimientos_insumo").select("insumo_id, cantidad").eq("tipo", "venta").gte("creado_en", desde).order("id").range(a, b)),
     sb.from("recetas").select("item_tipo, item_id, insumo_id"),
     sb.from("productos").select("id, nombre"),
     sb.from("salsas").select("id, nombre"),

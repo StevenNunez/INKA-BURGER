@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { revalidateTag } from "next/cache";
 import { leerCarta } from "./carta";
@@ -9,7 +9,9 @@ import { pesos } from "./dinero";
 import { anotarError } from "./errores-servidor";
 import { mercadoPagoConfigurado, pagosDelPedido, type PagoMP } from "./mercadopago";
 import { cobrar, momentoDeChile } from "./ofertas";
-import { abiertoAhora, fechaLarga, horarioTexto, instanteDeChile, NEGOCIO, revisarAgenda } from "./negocio";
+import { leerAjustes } from "./ajustes";
+import { abiertoAhora, revisarAgenda, textoEstado } from "./local";
+import { fechaLarga, instanteDeChile, NEGOCIO } from "./negocio";
 import { supabaseDeServicioObligatorio } from "./supabase/servidor";
 import type { EstadoPedido } from "./tipos";
 
@@ -50,6 +52,8 @@ export const EsquemaPedido = z
       .optional()
       .transform((c) => (c ? c.toUpperCase() : undefined)),
     aceptaPublicidad: z.boolean().default(false),
+    /** El total que la persona vio en pantalla: si no es el que se va a cobrar, se le avisa antes de pagar. */
+    totalEsperado: z.number().int().optional(),
   })
   .superRefine((p, ctx) => {
     if (p.entrega === "delivery") {
@@ -73,7 +77,14 @@ export class ErrorDePedido extends Error {
 
 /* ------------------------------------------------------------------ tokens */
 
-export const nuevoToken = () => randomBytes(24).toString("base64url");
+/**
+ * La llave del enlace de seguimiento. Sale del id y de una clave del servidor, así se puede
+ * volver a armar para el correo sin guardarla: en la base queda solo su hash.
+ */
+export const tokenDePedido = (id: string) =>
+  createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY ?? "")
+    .update(`seguimiento:${id}`)
+    .digest("base64url");
 export const hashDe = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export function tokenValido(token: string | undefined, hash: string) {
@@ -143,7 +154,7 @@ async function revisarStock(lineas: LineaPedido[], salsaIncluida: string) {
 
 /** Precios y nombres salen SIEMPRE de la carta en la base, nunca de lo que manda el navegador. */
 export async function armarPedido(p: EntradaPedido) {
-  const carta = await leerCarta();
+  const [carta, ajustes] = await Promise.all([leerCarta(), leerAjustes()]);
   const productos = new Map(carta.productos.map((x) => [x.id, x]));
   const salsas = new Map(carta.salsas.map((x) => [x.id, x]));
   const momento = momentoDeChile();
@@ -176,11 +187,11 @@ export async function armarPedido(p: EntradaPedido) {
 
   let agendadoPara: Date | null = null;
   if (p.cuando === "agendado") {
-    const problema = revisarAgenda(p.fecha!, p.minutos!);
+    const problema = revisarAgenda(ajustes, p.fecha!, p.minutos!);
     if (problema) throw new ErrorDePedido(problema, "fecha");
     agendadoPara = instanteDeChile(p.fecha!, p.minutos!);
-  } else if (!abiertoAhora()) {
-    throw new ErrorDePedido(`Ahora estamos cerrados (${horarioTexto().toLowerCase()}). Agenda tu pedido para más tarde.`, "cuando");
+  } else if (!abiertoAhora(ajustes)) {
+    throw new ErrorDePedido(`${textoEstado(ajustes).texto}.`, "fecha");
   }
 
   const subtotal = lineas.reduce((s, l) => s + l.precio_unit * l.cantidad, 0);
@@ -188,7 +199,7 @@ export async function armarPedido(p: EntradaPedido) {
   const descuento = cupon?.descuento ?? 0;
   const total = subtotal - descuento + costoDespacho;
   if (total <= 0) throw new ErrorDePedido("El total del pedido no puede quedar en cero.", "cupon");
-  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, total, agendadoPara, salsas };
+  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, total, agendadoPara, salsas, ajustes };
 }
 
 /* ------------------------------------------------------------------ pago */
@@ -211,6 +222,8 @@ type FilaPedido = {
   costo_despacho: number;
   total: number;
   estado: EstadoPedido;
+  token_hash: string;
+  mp_payment_id: string | null;
   avisado: boolean;
   es_demo: boolean;
 };
@@ -219,36 +232,104 @@ type FilaPedido = {
  * Revisa en Mercado Pago si el pedido ya se pagó y, si es así, lo marca y avisa.
  * Idempotente: la llaman el webhook, la página de seguimiento y quien sea.
  * Un pago solo cuenta si es del pedido, está aprobado y es exactamente el total en CLP.
+ * El que no calza con el pedido no se pierde: queda en "pagos por revisar".
  */
 export async function confirmarPago(pedidoId: string, pagoConocido?: PagoMP): Promise<EstadoPedido | null> {
   const sb = supabaseDeServicioObligatorio();
-  const { data: pedido } = await sb.from("pedidos").select("*").eq("id", pedidoId).maybeSingle<FilaPedido>();
-  if (!pedido) return null;
-  if (pedido.estado !== "pendiente_pago" || !mercadoPagoConfigurado()) return pedido.estado;
+  const leer = async () => (await sb.from("pedidos").select("*").eq("id", pedidoId).maybeSingle<FilaPedido>()).data;
+  const pedido = await leer();
+  if (!pedido) {
+    if (pagoConocido?.status === "approved") await anotarError({ origen: "servidor", donde: "pago/pedido-inexistente", error: new Error("Llegó un pago aprobado de un pedido que ya no está"), detalle: { pedido: pedidoId, pago: pagoConocido.id } });
+    return null;
+  }
+  if (!mercadoPagoConfigurado()) return pedido.estado;
+  if (pedido.estado !== "pendiente_pago") {
+    if (pagoConocido) await revisarPagoTardio(pedido, pagoConocido);
+    return pedido.estado;
+  }
 
   const pagos = pagoConocido ? [pagoConocido] : await pagosDelPedido(pedidoId);
-  const pago = pagos.find(
-    (x) => x.status === "approved" && x.external_reference === pedidoId && x.currency_id === "CLP" && Math.round(x.transaction_amount) === pedido.total,
-  );
+  const aprobados = pagos.filter((x) => x.status === "approved" && x.external_reference === pedidoId);
+  const pago = aprobados.find((x) => x.currency_id === "CLP" && Math.round(x.transaction_amount) === pedido.total);
   if (!pago) {
-    const raro = pagos.find((x) => x.status === "approved" && x.external_reference === pedidoId);
-    if (raro) await anotarError({ origen: "servidor", donde: "pago/monto-distinto", error: new Error(`Pago ${raro.id} aprobado por ${raro.transaction_amount} ${raro.currency_id}, el pedido es ${pedido.total}`) });
+    if (aprobados[0]) await anotarPagoPorRevisar(pedido, aprobados[0], "monto");
     return pedido.estado;
   }
 
   // Solo uno gana: la condición en estado evita marcar dos veces.
-  const { data: marcado } = await sb
+  const { data: marcado, error } = await sb
     .from("pedidos")
     .update({ estado: "pagado", mp_payment_id: String(pago.id), pagado_en: pago.date_approved ?? new Date().toISOString(), actualizado: new Date().toISOString() })
     .eq("id", pedidoId)
     .eq("estado", "pendiente_pago")
     .select("id")
     .maybeSingle();
+  // Con un error de la base no se puede dar por hecho: que el webhook falle y Mercado Pago reintente.
+  if (error) throw error;
   if (marcado) {
     await alPagarse(pedidoId);
     await avisarPedidoPagado(pedidoId);
+    return "pagado";
   }
-  return "pagado";
+  // Otro proceso lo movió recién: o ya lo marcó pagado con este mismo pago, o el local lo canceló.
+  const ahora = await leer();
+  if (ahora) await revisarPagoTardio(ahora, pago);
+  return ahora?.estado ?? null;
+}
+
+type Motivo = "cancelado" | "duplicado" | "monto" | "devuelto";
+
+const QUE_PASO: Record<Motivo, { titulo: string; hacer: string }> = {
+  cancelado: { titulo: "Pagaron un pedido cancelado", hacer: "La plata entró, pero el pedido ya estaba cancelado. Devuélvela desde Mercado Pago o llama al cliente para prepararlo igual." },
+  duplicado: { titulo: "Pagaron dos veces el mismo pedido", hacer: "Este es un segundo pago. Devuélvelo desde Mercado Pago." },
+  monto: { titulo: "Llegó un pago por otro monto", hacer: "No coincide con el total, así que el pedido no se marcó pagado. Revísalo en Mercado Pago y contacta al cliente." },
+  devuelto: { titulo: "Se devolvió o reclamaron un pago", hacer: "Mercado Pago ya no tiene este pago a tu favor. Si el pedido no ha salido, no lo despaches sin revisarlo." },
+};
+
+/** Un pago que llega cuando el pedido ya no espera pago. */
+async function revisarPagoTardio(pedido: FilaPedido, pago: PagoMP) {
+  if (pago.external_reference !== pedido.id) return;
+  const esElSuyo = pedido.mp_payment_id === String(pago.id);
+  if (pago.status === "approved") {
+    // El mismo pago avisado otra vez: solo sirve para reintentar un correo que no salió.
+    if (esElSuyo) await avisarPedidoPagado(pedido.id);
+    else await anotarPagoPorRevisar(pedido, pago, pedido.estado === "cancelado" ? "cancelado" : "duplicado");
+  } else if (pago.status === "refunded" || pago.status === "charged_back") {
+    if (!esElSuyo) {
+      // Se devolvió el que estaba por revisar: queda resuelto solo.
+      await supabaseDeServicioObligatorio().from("pagos_por_revisar").update({ resuelto: true, resuelto_en: new Date().toISOString() }).eq("mp_payment_id", String(pago.id)).eq("resuelto", false);
+    } else if (pedido.estado !== "cancelado") await anotarPagoPorRevisar(pedido, pago, "devuelto");
+  }
+}
+
+/** Lo deja en el panel y avisa por correo al local, una sola vez por pago y motivo. */
+async function anotarPagoPorRevisar(pedido: FilaPedido, pago: PagoMP, motivo: Motivo) {
+  const { error } = await supabaseDeServicioObligatorio()
+    .from("pagos_por_revisar")
+    .insert({ clave: `${pago.id}:${motivo}`, mp_payment_id: String(pago.id), pedido_id: pedido.id, motivo, monto: pago.transaction_amount, moneda: pago.currency_id });
+  if (error?.code === "23505") return; // ya estaba anotado y avisado
+  if (error) await anotarError({ origen: "servidor", donde: "pago/por-revisar", error, detalle: { pedido: pedido.numero, pago: pago.id, motivo } });
+  if (pedido.es_demo || !correoConfigurado()) return;
+  const { titulo, hacer } = QUE_PASO[motivo];
+  try {
+    await enviarCorreo({
+      para: PEDIDOS_A(),
+      asunto: `Revisar pago · Pedido #${pedido.numero} · ${titulo}`,
+      vistaPrevia: hacer,
+      subtitulo: `Pedido #${pedido.numero}`,
+      titulo,
+      resumen: [
+        ["Pedido", `#${pedido.numero} por ${pesos(pedido.total)}`],
+        ["Pago", `${pago.id} por ${pago.currency_id === "CLP" ? pesos(pago.transaction_amount) : `${pago.transaction_amount} ${pago.currency_id}`}`],
+        ["Cliente", `${pedido.nombre} · ${pedido.telefono}`],
+      ],
+      mensaje: hacer,
+      boton: { texto: "Abrir el panel", url: `${sitio()}/panel` },
+      responderA: pedido.email ?? undefined,
+    });
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "pago/por-revisar/correo", error: e, detalle: { pedido: pedido.numero } });
+  }
 }
 
 /** Lo que pasa una sola vez cuando un pedido queda pagado: baja el stock y cuenta el cupón. */
@@ -273,10 +354,16 @@ export function refrescarCarta() {
 
 const PEDIDOS_A = () => process.env.PEDIDOS_EMAIL?.trim() || process.env.ADMIN_EMAIL?.trim() || "hola@teolabs.app";
 
+/**
+ * Los correos de "pedido pagado", al local y al cliente. Primero se toma el aviso
+ * (avisado = true) para que dos procesos no lo manden a la vez; si el del local no
+ * sale, se suelta y el panel lo reintenta.
+ */
 async function avisarPedidoPagado(pedidoId: string) {
+  if (!correoConfigurado()) return;
   const sb = supabaseDeServicioObligatorio();
-  const { data: p } = await sb.from("pedidos").select("*").eq("id", pedidoId).single<FilaPedido>();
-  if (!p || p.avisado || p.es_demo || !correoConfigurado()) return;
+  const { data: p } = await sb.from("pedidos").update({ avisado: true }).eq("id", pedidoId).eq("avisado", false).eq("es_demo", false).select("*").maybeSingle<FilaPedido>();
+  if (!p) return;
   const { data: items } = await sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota").eq("pedido_id", pedidoId).order("id");
   const { data: salsa } = await sb.from("salsas").select("nombre").eq("id", p.salsa_incluida).maybeSingle();
 
@@ -295,8 +382,8 @@ async function avisarPedidoPagado(pedidoId: string) {
     ["Para", cuando],
   ];
 
-  const tareas: Promise<unknown>[] = [
-    enviarCorreo({
+  try {
+    await enviarCorreo({
       para: PEDIDOS_A(),
       asunto: `Pedido pagado #${p.numero} · ${pesos(p.total)} · ${p.entrega === "delivery" ? "Delivery" : "Retiro"}`,
       vistaPrevia: `${p.nombre} · ${cuando}`,
@@ -307,11 +394,19 @@ async function avisarPedidoPagado(pedidoId: string) {
       mensaje: "Ya está pagado con Mercado Pago. Cámbialo de estado desde el panel a medida que avanza.",
       boton: { texto: "Abrir el panel", url: `${sitio()}/panel` },
       responderA: p.email ?? undefined,
-    }),
-  ];
+    });
+  } catch (e) {
+    await sb.from("pedidos").update({ avisado: false, actualizado: new Date().toISOString() }).eq("id", pedidoId);
+    await anotarError({ origen: "servidor", donde: "pedido/aviso-local", error: e, detalle: { pedido: p.numero } });
+    return;
+  }
+
   if (p.email) {
-    tareas.push(
-      enviarCorreo({
+    // Los pedidos anteriores al 22-12-2026 tienen otra llave: a esos no se les pone un enlace que no abriría.
+    const token = tokenDePedido(p.id);
+    const conEnlace = tokenValido(token, p.token_hash);
+    try {
+      await enviarCorreo({
         para: p.email,
         asunto: `¡Tu pedido #${p.numero} está pagado! 🍔`,
         vistaPrevia: `Ya lo tenemos. ${p.cuando === "agendado" ? `Lo preparamos para ${cuando}.` : "Ya va a la plancha."}`,
@@ -319,15 +414,59 @@ async function avisarPedidoPagado(pedidoId: string) {
         titulo: `¡Listo, ${p.nombre.split(" ")[0]}! Ya lo tenemos.`,
         resumen,
         lineas,
-        mensaje: "Puedes ver en qué va tu pedido desde el mismo enlace donde pagaste. Si necesitas algo, responde este correo.",
+        mensaje: `${conEnlace ? "Con el botón puedes ver en qué va tu pedido cuando quieras. " : ""}Si necesitas algo, responde este correo.`,
+        boton: conEnlace ? { texto: "Ver mi pedido", url: urlSeguimiento(p.id, token) } : undefined,
         responderA: PEDIDOS_A(),
-      }),
-    );
+      });
+    } catch (e) {
+      await anotarError({ origen: "servidor", donde: "pedido/aviso-cliente", error: e, detalle: { pedido: p.numero } });
+    }
   }
-  const resultados = await Promise.allSettled(tareas);
-  const fallo = resultados.find((r) => r.status === "rejected");
-  if (fallo && fallo.status === "rejected") {
-    await anotarError({ origen: "servidor", donde: "pedido/aviso-pagado", error: fallo.reason, detalle: { pedido: p.numero } });
+}
+
+const DIAS_SIN_PAGAR = 7;
+let ultimaLimpieza = 0;
+
+/**
+ * Borra los pedidos que nunca se pagaron: guardan nombre, teléfono y dirección sin motivo.
+ * Una semana deja margen de sobra: el enlace de pago dura 30 minutos y un pago en revisión, un par de días.
+ * No toca los de la demo ni los que tienen un pago por revisar. Lo llama el panel, como mucho una vez por hora.
+ */
+export async function limpiarSinPagar() {
+  if (Date.now() - ultimaLimpieza < 3600_000) return;
+  ultimaLimpieza = Date.now();
+  try {
+    const sb = supabaseDeServicioObligatorio();
+    const { data, error } = await sb
+      .from("pedidos")
+      .select("id, pagos_por_revisar(clave)")
+      .eq("estado", "pendiente_pago")
+      .eq("es_demo", false)
+      .lt("creado_en", new Date(Date.now() - DIAS_SIN_PAGAR * 86_400_000).toISOString())
+      .limit(200);
+    if (error) throw error;
+    const ids = (data ?? []).filter((p) => !p.pagos_por_revisar?.length).map((p) => p.id);
+    if (!ids.length) return;
+    const { error: e2 } = await sb.from("pedidos").delete().in("id", ids).eq("estado", "pendiente_pago");
+    if (e2) throw e2;
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "pedido/limpiar-sin-pagar", error: e });
   }
-  await sb.from("pedidos").update({ avisado: true }).eq("id", pedidoId);
+}
+
+/** Reintenta los avisos al local que no salieron. Lo llama el panel; cada pedido se intenta como mucho cada 2 minutos. */
+export async function reintentarAvisos() {
+  try {
+    const { data } = await supabaseDeServicioObligatorio()
+      .from("pedidos")
+      .select("id")
+      .eq("avisado", false)
+      .eq("es_demo", false)
+      .in("estado", ["pagado", "en_preparacion"])
+      .lt("actualizado", new Date(Date.now() - 2 * 60_000).toISOString())
+      .limit(5);
+    for (const p of data ?? []) await avisarPedidoPagado(p.id);
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "pedido/reintentar-avisos", error: e });
+  }
 }

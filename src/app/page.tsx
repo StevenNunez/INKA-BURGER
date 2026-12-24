@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Aparece from "@/components/Aparece";
 import BotonAgregar from "@/components/BotonAgregar";
+import CuentaRegresiva from "@/components/CuentaRegresiva";
 import Cabecera from "@/components/Cabecera";
 import EstadoLocal from "@/components/EstadoLocal";
 import Pie from "@/components/Pie";
@@ -13,7 +14,7 @@ import TarjetaProducto from "@/components/TarjetaProducto";
 import { PaginaSitio } from "@/components/Transicion";
 import { obtenerCarta } from "@/lib/carta";
 import { pesos } from "@/lib/dinero";
-import { NEGOCIO } from "@/lib/negocio";
+import { obtenerAjustes } from "@/lib/ajustes";
 import { cuandoRige } from "@/lib/ofertas";
 
 
@@ -22,7 +23,7 @@ function Antetitulo({ children, claro = false, banda = false }: { children: Reac
 }
 
 export default async function Inicio() {
-  const carta = await obtenerCarta();
+  const [carta, ajustes] = await Promise.all([obtenerCarta(), obtenerAjustes()]);
   const burgers = carta.productos.filter((p) => p.categoria === "burger");
   const sandwiches = carta.productos.filter((p) => p.categoria === "sandwich");
   const combos = carta.productos.filter((p) => p.categoria === "combo");
@@ -44,7 +45,7 @@ export default async function Inicio() {
           />
           <div className="relative mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[1.15fr_1fr]">
             <div>
-              <EstadoLocal className="text-texto-2" />
+              <EstadoLocal ajustes={ajustes} className="text-texto-2" />
               <h1 className="mt-4 font-display text-[clamp(56px,13vw,96px)] leading-[0.88] lg:text-[clamp(72px,6.6vw,104px)] tracking-[0.005em] [text-shadow:0_8px_24px_var(--sombra-titulo)]">
                 Pan casero.
                 <br />
@@ -102,11 +103,23 @@ export default async function Inicio() {
               <li className="font-mono text-[12px] font-bold tracking-[0.2em] text-papel uppercase">Hoy</li>
               {vigentes.map((o) => (
                 <li key={o.id} className="font-display text-[24px] leading-none tracking-[0.03em] text-papel">
-                  {o.nombre}
-                  {o.producto_id && nombreDe.get(o.producto_id) && !o.nombre.toLowerCase().includes(nombreDe.get(o.producto_id)!.toLowerCase()) ? <span className="text-corona"> · {nombreDe.get(o.producto_id)}</span> : null}
-                  <span className="ml-2 font-sans text-[13px] tracking-normal text-papel/80">{cuandoRige(o)}</span>
+                  <Link href={`/promos/${o.slug}`} className="decoration-corona decoration-2 underline-offset-4 hover:underline">
+                    {o.fin && <span aria-hidden="true">⚡ </span>}
+                    {o.nombre}
+                    {o.producto_id && nombreDe.get(o.producto_id) && !o.nombre.toLowerCase().includes(nombreDe.get(o.producto_id)!.toLowerCase()) ? <span className="text-corona"> · {nombreDe.get(o.producto_id)}</span> : null}
+                  </Link>
+                  {o.fin ? (
+                    <CuentaRegresiva fin={o.fin} className="ml-2 font-mono text-[13px] font-bold tracking-normal text-papel" />
+                  ) : (
+                    <span className="ml-2 font-sans text-[13px] tracking-normal text-papel">{cuandoRige(o)}</span>
+                  )}
                 </li>
               ))}
+              <li>
+                <Link href="/promos" className="font-mono text-[12px] font-bold tracking-[0.16em] text-papel uppercase hover:underline">
+                  Ver promos →
+                </Link>
+              </li>
             </ul>
           </section>
         )}
@@ -244,7 +257,7 @@ export default async function Inicio() {
                 ["Paga con Mercado Pago", "Tarjeta de crédito, débito o saldo Mercado Pago. Seguro y al tiro."],
                 [
                   "Recíbelo o retíralo",
-                  `Delivery a tu casa (${NEGOCIO.demoraMinutos.delivery} min) o retiro en el local, para llevar (${NEGOCIO.demoraMinutos.retiro} min). Si es para más tarde, lo agendas.`,
+                  `Delivery a tu casa (${ajustes.demora.delivery} min) o retiro en el local, para llevar (${ajustes.demora.retiro} min). Si es para más tarde, lo agendas.`,
                 ],
               ].map(([t, d], i) => (
                 <li key={t}>

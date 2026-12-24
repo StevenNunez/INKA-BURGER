@@ -2,11 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { calcular, useCarrito } from "@/components/Carrito";
+import { CLAVE_CUPON } from "@/components/CuponDelLink";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
-import { abiertoAhora, hhmm, horaDeChile, horarioTexto, NEGOCIO } from "@/lib/negocio";
+import { abiertoAhora, opcionesDeAgenda, textoEstado, type Ajustes } from "@/lib/local";
+import { hhmm, NEGOCIO } from "@/lib/negocio";
 import { momentoDeChile } from "@/lib/ofertas";
 import type { Carta } from "@/lib/tipos";
 
@@ -30,29 +33,7 @@ type Form = {
 type CuponAplicado = { codigo: string; descuento: number; texto: string };
 
 /** Mientras no se lee el carrito (servidor e hidratación) no se mira el reloj: no se muestra nada que dependa de él. */
-const SIN_RELOJ = { fecha: "2000-01-01", minutos: 0, dia: 1 };
-
-/** Días y horas que se pueden agendar, en hora de Chile. */
-function opcionesDeAgenda() {
-  const ahora = new Date();
-  const dias: { fecha: string; etiqueta: string; horas: number[] }[] = [];
-  for (let d = 0; d < NEGOCIO.agendaMaximoDias; d++) {
-    const momento = new Date(ahora.getTime() + d * 86_400_000);
-    const { fecha } = horaDeChile(momento);
-    const minimo = d === 0 ? horaDeChile(ahora).minutos + NEGOCIO.agendaMinimoMinutos : 0;
-    const horas: number[] = [];
-    for (let m = NEGOCIO.abre; m <= NEGOCIO.cierra - 15; m += 15) if (m >= minimo) horas.push(m);
-    if (!horas.length) continue;
-    const etiqueta =
-      d === 0
-        ? "Hoy"
-        : d === 1
-          ? "Mañana"
-          : new Intl.DateTimeFormat("es-CL", { timeZone: NEGOCIO.zonaHoraria, weekday: "long", day: "numeric", month: "short" }).format(momento);
-    dias.push({ fecha, etiqueta, horas });
-  }
-  return dias;
-}
+const SIN_RELOJ = { fecha: "2000-01-01", minutos: 0, dia: 1, ahora: 0 };
 
 function Bloque({ n, titulo, children }: { n: number; titulo: string; children: ReactNode }) {
   return (
@@ -94,7 +75,8 @@ function Opcion({ activa, onClick, titulo, detalle }: { activa: boolean; onClick
   );
 }
 
-export default function Pedir({ carta }: { carta: Carta }) {
+export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajustes }) {
+  const router = useRouter();
   const c = useCarrito();
   // El formulario recién se muestra con el carrito ya leído (en el navegador), así que
   // leer aquí los datos guardados y la hora no choca con lo que dibujó el servidor.
@@ -116,7 +98,7 @@ export default function Pedir({ carta }: { carta: Carta }) {
     if (typeof window === "undefined") return base;
     try {
       const guardado = JSON.parse(localStorage.getItem(DATOS) ?? "null") as Partial<Form> | null;
-      return { ...base, ...(guardado ?? {}), ...(abiertoAhora() ? {} : { cuando: "agendado" as const }) };
+      return { ...base, ...(guardado ?? {}), ...(abiertoAhora(ajustes) ? {} : { cuando: "agendado" as const }) };
     } catch {
       return base;
     }
@@ -126,22 +108,33 @@ export default function Pedir({ carta }: { carta: Carta }) {
   const [cupon, setCupon] = useState<CuponAplicado | null>(null);
   const [revisandoCupon, setRevisandoCupon] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  // El total que dijo el servidor si no coincidía con el de pantalla; vale mientras no cambie el pedido.
+  const [totalServidor, setTotalServidor] = useState<{ firma: string; total: number } | null>(null);
+  // Una promo puede empezar o terminar con la página abierta: se vuelve a mirar el reloj cada 10 segundos.
+  const [tic, setTic] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTic((n) => n + 1), 10_000);
+    return () => clearInterval(t);
+  }, []);
   // Se recalcula al cambiar de modo: así la lista de horas no queda vieja si la página estuvo abierta mucho rato.
-  const agenda = useMemo(() => (c.listo ? opcionesDeAgenda() : []), [c.listo, f.cuando]); // eslint-disable-line react-hooks/exhaustive-deps
-  const abierto = useMemo(() => (c.listo ? abiertoAhora() : true), [c.listo, f.cuando]); // eslint-disable-line react-hooks/exhaustive-deps
+  const agenda = useMemo(() => (c.listo ? opcionesDeAgenda(ajustes) : []), [c.listo, f.cuando, ajustes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const abierto = useMemo(() => (c.listo ? abiertoAhora(ajustes) : true), [c.listo, f.cuando, tic, ajustes]); // eslint-disable-line react-hooks/exhaustive-deps
+  // En pausa sin hora de vuelta: ni ahora ni agendado.
+  const sinPedidos = c.listo && !abierto && agenda.length === 0;
 
   const pon = <K extends keyof Form>(k: K, v: Form[K]) => {
     setF((x) => ({ ...x, [k]: v }));
     setErrores((e) => ({ ...e, [k]: undefined, general: undefined }));
   };
 
-  // Las ofertas dependen del día y la hora: se mira el reloj al leer el carrito (en el navegador).
-  const momento = useMemo(() => (c.listo ? momentoDeChile() : SIN_RELOJ), [c.listo]);
+  // Las ofertas dependen del día y la hora: se mira el reloj con el carrito ya leído (en el navegador).
+  const momento = useMemo(() => (c.listo ? momentoDeChile() : SIN_RELOJ), [c.listo, tic]); // eslint-disable-line react-hooks/exhaustive-deps
   const cuenta = useMemo(() => calcular(carta, c.items, c.extras, momento), [carta, c.items, c.extras, momento]);
   const zona = carta.zonas.find((z) => z.id === f.zonaId);
   const despacho = f.entrega === "delivery" ? (zona?.costo ?? 0) : 0;
   const descuento = cupon ? Math.min(cupon.descuento, cuenta.subtotal) : 0;
-  const total = cuenta.subtotal - descuento + despacho;
+  const firma = JSON.stringify([c.items.map((i) => [i.productoId, i.cantidad]), c.extras, cupon?.codigo, f.entrega, f.zonaId]);
+  const total = totalServidor?.firma === firma ? totalServidor.total : cuenta.subtotal - descuento + despacho;
 
   async function revisarCupon(cod: string, subtotal: number) {
     setRevisandoCupon(true);
@@ -166,6 +159,23 @@ export default function Pedir({ carta }: { carta: Carta }) {
   useEffect(() => {
     if (codigoAplicado) void revisarCupon(codigoAplicado, cuenta.subtotal);
   }, [cuenta.subtotal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Un código que llegó por un link de redes (/promos?cupon=…) se aplica solo, una vez que hay algo que descontar.
+  const hayQueCobrar = cuenta.subtotal > 0;
+  useEffect(() => {
+    if (!hayQueCobrar || codigoAplicado) return;
+    const t = setTimeout(() => {
+      let cod: string | null = null;
+      try {
+        cod = localStorage.getItem(CLAVE_CUPON);
+        localStorage.removeItem(CLAVE_CUPON);
+      } catch {}
+      if (!cod) return;
+      setCodigo(cod);
+      void revisarCupon(cod, cuenta.subtotal);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [hayQueCobrar]); // eslint-disable-line react-hooks/exhaustive-deps
   const dia = agenda.find((d) => d.fecha === f.fecha);
 
   function revisar(): boolean {
@@ -178,7 +188,7 @@ export default function Pedir({ carta }: { carta: Carta }) {
       if (f.direccion.trim().length < 5) e.direccion = "Escribe la dirección de entrega.";
     }
     if (f.cuando === "agendado" && (!f.fecha || f.minutos === "")) e.fecha = "Elige el día y la hora.";
-    if (f.cuando === "ahora" && !abierto) e.fecha = "Ahora estamos cerrados: agenda tu pedido.";
+    if (f.cuando === "ahora" && !abierto) e.fecha = `${textoEstado(ajustes).texto}.`;
     if (!f.salsaIncluida) e.salsaIncluida = "Elige tu salsa de regalo.";
     if (cuenta.agotados.length) e.general = `${cuenta.agotados.map((l) => l.producto.nombre).join(" y ")} se agotó por hoy. Quítalo para seguir.`;
     setErrores(e);
@@ -212,10 +222,16 @@ export default function Pedir({ carta }: { carta: Carta }) {
           extras: c.extras,
           cupon: cupon?.codigo,
           aceptaPublicidad: f.aceptaPublicidad,
+          totalEsperado: total,
         }),
       });
-      const datos = (await r.json().catch(() => ({}))) as { pago?: string; seguimiento?: string; error?: string; campo?: keyof Form | "cupon" };
+      const datos = (await r.json().catch(() => ({}))) as { pago?: string; seguimiento?: string; error?: string; campo?: keyof Form | "cupon"; total?: number };
       if (!r.ok || !datos.pago) {
+        if (r.status === 409 && datos.total !== undefined) {
+          setTotalServidor({ firma, total: datos.total });
+          router.refresh(); // trae la carta con los precios nuevos
+        }
+        if (datos.campo === "fecha") router.refresh(); // el local cambió su horario o pausó: trae lo nuevo
         setErrores(datos.campo ? { [datos.campo]: datos.error } : { general: datos.error ?? "No pudimos crear tu pedido. Prueba de nuevo." });
         setEnviando(false);
         return;
@@ -346,8 +362,8 @@ export default function Pedir({ carta }: { carta: Carta }) {
 
         <Bloque n={3} titulo="¿Cómo te lo damos?">
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Opcion activa={f.entrega === "delivery"} onClick={() => pon("entrega", "delivery")} titulo="Delivery" detalle={`Te lo llevamos · ${NEGOCIO.demoraMinutos.delivery} min`} />
-            <Opcion activa={f.entrega === "retiro"} onClick={() => pon("entrega", "retiro")} titulo="Retiro" detalle={`Lo buscas en el local · ${NEGOCIO.demoraMinutos.retiro} min`} />
+            <Opcion activa={f.entrega === "delivery"} onClick={() => pon("entrega", "delivery")} titulo="Delivery" detalle={`Te lo llevamos · ${ajustes.demora.delivery} min`} />
+            <Opcion activa={f.entrega === "retiro"} onClick={() => pon("entrega", "retiro")} titulo="Retiro" detalle={`Lo buscas en el local · ${ajustes.demora.retiro} min`} />
           </div>
           {f.entrega === "delivery" ? (
             <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
@@ -375,7 +391,9 @@ export default function Pedir({ carta }: { carta: Carta }) {
               </Campo>
             </div>
           ) : (
-            <p className="text-[15px] text-texto-2">Retiras en {NEGOCIO.direccion}.</p>
+            <p className="text-[15px] text-texto-2">
+              Retiras en <a href={NEGOCIO.mapa} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-2 underline-offset-2 hover:text-destaque">{NEGOCIO.direccion}</a>. Toca la dirección para abrir el mapa.
+            </p>
           )}
         </Bloque>
 
@@ -385,11 +403,12 @@ export default function Pedir({ carta }: { carta: Carta }) {
               activa={f.cuando === "ahora"}
               onClick={() => abierto && pon("cuando", "ahora")}
               titulo="Lo antes posible"
-              detalle={abierto ? "Entra directo a la plancha" : `Cerrado ahora · ${horarioTexto()}`}
+              detalle={abierto ? "Entra directo a la plancha" : textoEstado(ajustes).texto}
             />
             <Opcion activa={f.cuando === "agendado"} onClick={() => pon("cuando", "agendado")} titulo="Agendar" detalle={`Hasta ${NEGOCIO.agendaMaximoDias} días adelante`} />
           </div>
-          {f.cuando === "agendado" && (
+          {sinPedidos && <p className="text-[15px] font-semibold text-aviso">Por ahora no estamos recibiendo pedidos. Lo que elegiste queda guardado: vuelve en un rato.</p>}
+          {f.cuando === "agendado" && !sinPedidos && (
             <div className="grid gap-4 sm:grid-cols-2">
               <Campo etiqueta="Día" error={errores.fecha}>
                 <select
@@ -469,7 +488,7 @@ export default function Pedir({ carta }: { carta: Carta }) {
       <aside id="boleta" className="scroll-mt-20 lg:sticky lg:top-24">
         <div className="bg-papel px-5 pt-5 pb-7 text-tinta shadow-[0_16px_18px_var(--sombra-fuerte)]">
           <p className="flex justify-between font-mono text-[12px] font-bold tracking-[0.12em] uppercase">
-            <span>Tu boleta</span>
+            <span>Tu cuenta</span>
             <span>Inka Burger</span>
           </p>
           <hr className="my-3 border-t border-dashed border-tinta/35" />
@@ -558,12 +577,15 @@ export default function Pedir({ carta }: { carta: Carta }) {
           <button
             type="button"
             onClick={pagar}
-            disabled={enviando || cuenta.agotados.length > 0}
+            disabled={enviando || sinPedidos || cuenta.agotados.length > 0}
             className="boton-duro mt-5 flex h-14 w-full items-center justify-center gap-2 border-2 border-tinta bg-corona font-display text-[26px] tracking-[0.05em] text-carbon"
           >
-            {enviando ? "Abriendo Mercado Pago…" : `Pagar ${pesos(total)}`}
+            {sinPedidos ? "En pausa por ahora" : enviando ? "Abriendo Mercado Pago…" : `Pagar ${pesos(total)}`}
           </button>
           <p className="mt-3 text-center text-[13px] text-tinta/75">Pagas en Mercado Pago, con tarjeta o saldo. Vuelves aquí para seguir tu pedido.</p>
+          <p className="mt-2 text-center text-[13px] text-tinta/75">
+            Al pagar aceptas los <Link href="/terminos" target="_blank" className="underline underline-offset-2">términos</Link> y la <Link href="/privacidad" target="_blank" className="underline underline-offset-2">política de privacidad</Link>.
+          </p>
         </div>
       </aside>
       <BarraPago total={total} unidades={cuenta.lineas.reduce((n, l) => n + l.cantidad, 0)} />

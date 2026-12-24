@@ -52,7 +52,7 @@ export default function Entrar() {
         <Image src="/marca/inka-isotipo.png" alt="" width={72} height={56} className="h-auto w-16" />
         <h1 className="mt-3 font-display text-[40px] leading-none">Panel del local</h1>
         <p className="mt-2 text-[15px] text-texto-2">
-          {paso === "correo" ? "Te mandamos un código a tu correo del equipo." : `Revisa ${email}: te llegó un código de 6 dígitos.`}
+          {paso === "correo" ? "Te mandamos un código a tu correo del equipo." : `Si ${email} tiene acceso al panel, en un minuto le llega un código. Si no aparece, mira en spam o pide que te agreguen en Equipo.`}
         </p>
 
         {paso === "correo" ? (
@@ -73,10 +73,10 @@ export default function Entrar() {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 required
-                maxLength={6}
+                maxLength={10}
                 value={codigo}
                 onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))}
-                className={`${campo} text-center font-mono text-2xl tracking-[0.4em]`}
+                className={`${campo} text-center font-mono text-2xl tracking-[0.25em]`}
               />
             </label>
             <button disabled={cargando || codigo.length < 6} className="boton-duro h-12 w-full border-2 border-tinta bg-corona font-display text-[24px] tracking-[0.05em] text-carbon">

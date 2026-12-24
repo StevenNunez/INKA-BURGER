@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { EsqueletoQueSale, Revelar, SeccionPanel } from "@/components/Transicion";
 import { segmentar, type Cliente } from "@/lib/crm";
-import { exigirPersonal } from "@/lib/panel";
+import { exigirPersonal, veDemo } from "@/lib/panel";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
+import { todas } from "@/lib/todas";
 import { EsqueletoSeccion, Hoja } from "../../ui";
 import Clientes, { type ClienteFila } from "./Clientes";
 
@@ -30,9 +31,12 @@ export default function PaginaClientes() {
 }
 
 /** Fuera del componente: lee la hora actual. */
-async function cargar() {
+async function cargar(demo: boolean) {
   const sb = supabaseDeServicioObligatorio();
-  const [c, f] = await Promise.all([sb.from("clientes").select("*").order("ultimo", { ascending: false }).limit(5000), sb.from("clientes_fichas").select("telefono, etiquetas, nota")]);
+  const [c, f] = await Promise.all([
+    todas((a, b) => sb.from("clientes").select("*").eq("es_demo", demo).order("ultimo", { ascending: false }).order("telefono").range(a, b)),
+    todas((a, b) => sb.from("clientes_fichas").select("telefono, etiquetas, nota").order("telefono").range(a, b)),
+  ]);
   const error = c.error ?? f.error;
   if (error) throw error;
 
@@ -52,7 +56,7 @@ async function cargar() {
 }
 
 async function Contenido() {
-  await exigirPersonal(true);
-  const { filas } = await cargar();
+  const persona = await exigirPersonal(true);
+  const { filas } = await cargar(veDemo(persona));
   return <Clientes clientes={filas} />;
 }

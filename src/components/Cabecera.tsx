@@ -18,6 +18,7 @@ export default function Cabecera() {
           <Link href="/#burgers" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Burgers</Link>
           <Link href="/#sandwiches" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Sándwiches</Link>
           <Link href="/#salsas" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Salsas</Link>
+          <Link href="/promos" transitionTypes={["nav-forward"]} className="transition-colors hover:text-destaque">Promos</Link>
           <Link href="/#como-pedir" transitionTypes={["nav-back"]} className="transition-colors hover:text-destaque">Cómo pedir</Link>
         </nav>
         <CambioTema className="ml-auto md:ml-0" />

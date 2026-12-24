@@ -21,6 +21,18 @@ export async function adminOError(): Promise<Persona | string> {
   return persona;
 }
 
+/** La cuenta de soporte técnico (`SOPORTE_EMAIL`): siempre es administradora y nadie más puede quitarla ni cambiarla. */
+export function esSoporte(email: string) {
+  const soporte = process.env.SOPORTE_EMAIL?.trim().toLowerCase();
+  return !!soporte && email.trim().toLowerCase() === soporte;
+}
+
+/**
+ * Las cuentas demo (dominio .test, que no existe) ven solo pedidos y clientes de muestra; el resto,
+ * solo los de verdad. Así la demo se puede mostrar siempre sin ensuciar las ventas del local.
+ */
+export const veDemo = (persona: Pick<Persona, "email">) => persona.email.endsWith(".test");
+
 /** Un id legible a partir de un nombre: "Inka Clásica" → "inka-clasica". */
 export function slug(texto: string) {
   return texto

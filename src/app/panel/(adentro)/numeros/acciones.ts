@@ -15,9 +15,11 @@ export async function guardarGastos(datos: z.input<typeof Lista>): Promise<{ err
   const leido = Lista.safeParse(datos);
   if (!leido.success) return { error: leido.error.issues[0]?.message ?? "Revisa los gastos." };
   const sb = supabaseDeServicioObligatorio();
-  const { error: e1 } = await sb.from("gastos_fijos").delete().not("id", "is", null);
-  const { error: e2 } = leido.data.length ? await sb.from("gastos_fijos").insert(leido.data.map((g, i) => ({ ...g, orden: i }))) : { error: null };
-  const error = e1 ?? e2;
+  // Primero entra la lista nueva y después sale la vieja: si algo falla en medio, no se pierde nada.
+  const { data: viejos, error: e1 } = await sb.from("gastos_fijos").select("id");
+  const { error: e2 } = !e1 && leido.data.length ? await sb.from("gastos_fijos").insert(leido.data.map((g, i) => ({ ...g, orden: i }))) : { error: null };
+  const { error: e3 } = !e1 && !e2 && viejos?.length ? await sb.from("gastos_fijos").delete().in("id", viejos.map((x) => x.id)) : { error: null };
+  const error = e1 ?? e2 ?? e3;
   if (error) {
     await anotarError({ origen: "servidor", donde: "panel/numeros/gastos", error, usuarioId: a.user_id });
     return { error: "No se pudo guardar. Prueba de nuevo." };

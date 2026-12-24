@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState } from "react";
+import { achicarFoto } from "@/lib/achicar-foto";
 import { margen, nivelDeMargen } from "@/lib/costos";
 import { pesos } from "@/lib/dinero";
 import type { Categoria } from "@/lib/tipos";
@@ -263,7 +264,7 @@ function FormProducto({ p, productos, insumos, onListo }: { p?: ProductoAdmin; p
         {p && (
           <div className="flex items-center gap-4 rounded-md border border-dashed border-linea p-3">
             <Miniatura foto={p.foto} nombre={p.nombre} />
-            <div className="flex-1 text-[13px] text-texto-2">Foto cuadrada o 4:3, JPG/PNG/WEBP de hasta 4 MB.</div>
+            <div className="flex-1 text-[13px] text-texto-2">Foto cuadrada o 4:3. Sirve la del teléfono: se achica sola.</div>
             <input
               ref={archivo}
               type="file"
@@ -272,10 +273,12 @@ function FormProducto({ p, productos, insumos, onListo }: { p?: ProductoAdmin; p
               onChange={(e) => {
                 const a = e.target.files?.[0];
                 if (!a) return;
-                const fd = new FormData();
-                fd.set("foto", a);
-                fd.set("productoId", p.id);
-                foto.correr(() => subirFoto(fd));
+                foto.correr(async () => {
+                  const fd = new FormData();
+                  fd.set("foto", await achicarFoto(a));
+                  fd.set("productoId", p.id);
+                  return subirFoto(fd);
+                });
                 e.target.value = "";
               }}
             />

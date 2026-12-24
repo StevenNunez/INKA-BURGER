@@ -13,6 +13,8 @@ const SECCIONES = [
   { href: "/panel/ofertas", texto: "Ofertas", detalle: "Promos y códigos de descuento", soloAdmin: true },
   { href: "/panel/clientes", texto: "Clientes", detalle: "Quién compra y quién dejó de venir", soloAdmin: true },
   { href: "/panel/numeros", texto: "Números", detalle: "Ventas, márgenes y punto de equilibrio", soloAdmin: true },
+  { href: "/panel/local", texto: "Local", detalle: "Horario, días cerrados, contacto y datos legales", soloAdmin: true },
+  { href: "/panel/equipo", texto: "Equipo", detalle: "Quién puede entrar al panel", soloAdmin: true },
 ];
 
 /**

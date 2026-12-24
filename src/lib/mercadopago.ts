@@ -36,6 +36,7 @@ export async function crearPreferencia(p: {
   volverA: string; // URL de seguimiento (con token)
   avisarA: string | null; // URL pública del webhook; null en localhost
   idempotencia: string;
+  venceEn: Date;
 }) {
   const https = p.volverA.startsWith("https://");
   return llamar<{ id: string; init_point: string; sandbox_init_point?: string }>("/checkout/preferences", {
@@ -51,12 +52,21 @@ export async function crearPreferencia(p: {
       ...(https ? { auto_return: "approved" } : {}),
       ...(p.avisarA ? { notification_url: p.avisarA } : {}),
       metadata: { pedido_numero: p.numero },
-      // El enlace de pago vence en 2 horas: un pedido no puede quedar pagable para siempre.
+      // El pago en efectivo se acredita horas o días después: no sirve para comida.
+      payment_methods: { excluded_payment_types: [{ id: "ticket" }] },
+      // Un pedido no puede quedar pagable para siempre, ni pagarse con el local cerrado.
       expires: true,
-      expiration_date_to: new Date(Date.now() + 2 * 3600_000).toISOString(),
+      expiration_date_to: p.venceEn.toISOString(),
     }),
   });
 }
+
+/** Cierra el enlace de pago de un pedido cancelado, para que nadie lo pague después. */
+export const vencerPreferencia = (id: string) =>
+  llamar<unknown>(`/checkout/preferences/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify({ expires: true, expiration_date_to: new Date().toISOString() }),
+  });
 
 export type PagoMP = {
   id: number;

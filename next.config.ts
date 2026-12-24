@@ -11,6 +11,22 @@ const nextConfig: NextConfig = {
     remotePatterns: supabase ? [{ protocol: "https", hostname: supabase, pathname: "/storage/v1/object/public/carta/**" }] : [],
   },
   poweredByHeader: false,
+  // Las fotos del panel se achican en el navegador; este es el tope si no se pudo.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  outputFileTracingIncludes: { "/promos/[slug]/foto.jpg": ["./src/fuentes/*"] },
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        // Nadie puede meter el sitio (ni el panel) dentro de otra página.
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ],
+    },
+  ],
   turbopack: {
     rules: {
       "*.css": {

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { anotarError } from "@/lib/errores-servidor";
-import { adminOError } from "@/lib/panel";
+import { adminOError, veDemo } from "@/lib/panel";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 
 const Telefono = z.string().regex(/^\d{8,9}$/);
@@ -18,6 +18,7 @@ export async function pedidosDeCliente(telefono: string): Promise<{ error?: stri
   const { data, error } = await supabaseDeServicioObligatorio()
     .from("pedidos")
     .select("numero, creado_en, total, estado, entrega, pedido_items(nombre, cantidad, tipo)")
+    .eq("es_demo", veDemo(a))
     .like("telefono", `%${telefono}`)
     .not("estado", "in", "(pendiente_pago,cancelado)")
     .order("creado_en", { ascending: false })

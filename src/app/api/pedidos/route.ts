@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { sitio } from "@/lib/correo";
 import { anotarError } from "@/lib/errores-servidor";
 import { frenar, ipDe } from "@/lib/freno";
 import { crearPreferencia, mercadoPagoConfigurado } from "@/lib/mercadopago";
-import { armarPedido, ErrorDePedido, EsquemaPedido, hashDe, nuevoToken, urlSeguimiento } from "@/lib/pedidos";
+import { pesos } from "@/lib/dinero";
+import { vencimientoDelPago } from "@/lib/local";
+import { armarPedido, ErrorDePedido, EsquemaPedido, hashDe, refrescarCarta, tokenDePedido, urlSeguimiento } from "@/lib/pedidos";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 
 
@@ -31,11 +34,21 @@ export async function POST(req: Request) {
   let pedidoId: string | null = null;
   try {
     const armado = await armarPedido(p);
-    const token = nuevoToken();
+    // Cambió un precio o terminó una promo con la página abierta: nadie paga un total que no vio.
+    if (p.totalEsperado !== undefined && p.totalEsperado !== armado.total) {
+      refrescarCarta();
+      return NextResponse.json(
+        { error: `Los precios cambiaron mientras armabas tu pedido: ahora el total es ${pesos(armado.total)}. Revísalo y vuelve a tocar Pagar.`, total: armado.total },
+        { status: 409 },
+      );
+    }
+    const id = randomUUID();
+    const token = tokenDePedido(id);
 
     const { data: pedido, error } = await sb
       .from("pedidos")
       .insert({
+        id,
         token_hash: hashDe(token),
         nombre: p.nombre,
         telefono: p.telefono,
@@ -80,6 +93,7 @@ export async function POST(req: Request) {
       volverA: seguimiento,
       avisarA: publico ? `${sitio()}/api/mercadopago/webhook` : null,
       idempotencia: pedido.id,
+      venceEn: vencimientoDelPago(armado.ajustes, p.cuando),
     });
     await sb.from("pedidos").update({ mp_preference_id: preferencia.id }).eq("id", pedido.id);
 

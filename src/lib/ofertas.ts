@@ -6,13 +6,14 @@
 import { horaDeChile } from "./negocio";
 import type { Oferta, Producto } from "./tipos";
 
-export type Momento = { fecha: string; minutos: number; dia: number };
+/** `ahora` es el instante (ms), para las promos flash con hora exacta de término. */
+export type Momento = { fecha: string; minutos: number; dia: number; ahora: number };
 
 /** El momento en hora de Chile, con el día de la semana (1 = lunes … 7 = domingo). */
 export function momentoDeChile(d = new Date()): Momento {
   const { fecha, minutos } = horaDeChile(d);
   const domingo0 = new Date(`${fecha}T12:00:00Z`).getUTCDay();
-  return { fecha, minutos, dia: domingo0 === 0 ? 7 : domingo0 };
+  return { fecha, minutos, dia: domingo0 === 0 ? 7 : domingo0, ahora: d.getTime() };
 }
 
 export function ofertaVigente(o: Oferta, m: Momento): boolean {
@@ -20,7 +21,28 @@ export function ofertaVigente(o: Oferta, m: Momento): boolean {
   if (o.hasta && m.fecha > o.hasta) return false;
   if (o.dias?.length && !o.dias.includes(m.dia)) return false;
   if (o.hora_desde !== null && o.hora_hasta !== null && (m.minutos < o.hora_desde || m.minutos >= o.hora_hasta)) return false;
+  if (o.inicio && m.ahora < Date.parse(o.inicio)) return false;
+  if (o.fin && m.ahora >= Date.parse(o.fin)) return false;
   return true;
+}
+
+/** Ya no va a volver a regir: venció la fecha o terminó la flash. */
+export const ofertaTerminada = (o: Oferta, m: Momento) => (!!o.fin && m.ahora >= Date.parse(o.fin)) || (!!o.hasta && m.fecha > o.hasta);
+
+export const esFlash = (o: Pick<Oferta, "fin">) => !!o.fin;
+
+/** No rige ahora, pero sí más tarde hoy (para "Más tarde hoy" en /promos). */
+export function ofertaMasTardeHoy(o: Oferta, m: Momento): boolean {
+  if (ofertaVigente(o, m)) return false;
+  if (o.desde && m.fecha < o.desde) return false;
+  if (o.hasta && m.fecha > o.hasta) return false;
+  if (o.dias?.length && !o.dias.includes(m.dia)) return false;
+  if (o.fin && m.ahora >= Date.parse(o.fin)) return false;
+  if (o.inicio) {
+    const ini = new Date(o.inicio);
+    return ini.getTime() > m.ahora && momentoDeChile(ini).fecha === m.fecha;
+  }
+  return o.hora_desde !== null && o.hora_desde > m.minutos;
 }
 
 const aplica = (o: Oferta, productoId: string) => o.producto_id === null || o.producto_id === productoId;
@@ -68,9 +90,19 @@ export function precioDeVitrina(p: Pick<Producto, "id" | "precio">, ofertas: Ofe
 const DIAS = ["", "lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const hm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 
-/** "Mar y jue · 18:00 a 20:00 · hasta el 31-12" */
+/** "Mar y jue · 18:00 a 20:00 · hasta el 31-12"; una flash: "Flash · 24-12 de 20:00 a 22:00". */
 export function cuandoRige(o: Oferta): string {
   const partes: string[] = [];
+  if (o.fin) {
+    // Sin mirar el reloj (se usa al renderizar en el servidor): solo fechas y horas de la ventana.
+    const fin = momentoDeChile(new Date(o.fin));
+    const ini = o.inicio ? momentoDeChile(new Date(o.inicio)) : null;
+    const dia = (x: Momento) => x.fecha.split("-").reverse().slice(0, 2).join("-");
+    if (!ini) partes.push(`Flash · hasta el ${dia(fin)} a las ${hm(fin.minutos)}`);
+    else if (ini.fecha === fin.fecha) partes.push(`Flash · ${dia(ini)} de ${hm(ini.minutos)} a ${hm(fin.minutos)}`);
+    else partes.push(`Flash · del ${dia(ini)} ${hm(ini.minutos)} al ${dia(fin)} ${hm(fin.minutos)}`);
+    return partes.join("");
+  }
   if (o.dias?.length && o.dias.length < 7) partes.push(o.dias.map((d) => DIAS[d]).join(", "));
   if (o.hora_desde !== null && o.hora_hasta !== null) partes.push(`${hm(o.hora_desde)} a ${hm(o.hora_hasta)}`);
   const f = (s: string) => s.split("-").reverse().join("-");

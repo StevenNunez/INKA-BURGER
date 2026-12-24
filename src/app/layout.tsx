@@ -24,7 +24,7 @@ export const viewport: Viewport = { themeColor: COLOR_BARRA.claro, viewportFit: 
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // suppressHydrationWarning: el script de <head> pone data-tema/data-paleta en <html> antes de hidratar.
+    // suppressHydrationWarning: el script de <head> pone data-tema en <html> antes de hidratar.
     <html lang="es-CL" className={`${bebas.variable} ${inter.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />

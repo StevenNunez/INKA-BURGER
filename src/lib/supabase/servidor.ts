@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 const URL_SB = () => process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const ANON = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
@@ -43,15 +44,17 @@ export async function supabaseDeSesion() {
   });
 }
 
-/** El usuario con sesión, solo si es del personal del local. */
-export async function personalActual() {
+/** El usuario con sesión, solo si es del personal del local. Una consulta por petición, aunque la pidan el menú y la página. */
+export const personalActual = cache(async () => {
   const sb = await supabaseDeSesion();
-  const { data } = await sb.auth.getUser();
-  if (!data.user) return null;
+  // El proxy ya validó la sesión con Supabase en esta misma petición; aquí basta comprobar la firma del token.
+  // Quitar a alguien de `personal` corta su acceso de inmediato, porque la lista se lee siempre.
+  const { data } = await sb.auth.getClaims();
+  if (!data?.claims.sub) return null;
   const { data: fila } = await supabaseDeServicioObligatorio()
     .from("personal")
     .select("user_id, email, nombre, rol")
-    .eq("user_id", data.user.id)
+    .eq("user_id", data.claims.sub)
     .maybeSingle();
   return fila as { user_id: string; email: string; nombre: string; rol: "admin" | "cocina" } | null;
-}
+});

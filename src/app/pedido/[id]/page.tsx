@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import Cabecera from "@/components/Cabecera";
 import Pie from "@/components/Pie";
 import { EsqueletoQueSale, PaginaSitio, Revelar } from "@/components/Transicion";
+import { obtenerAjustes } from "@/lib/ajustes";
 import { enlaceWhatsApp } from "@/lib/crm";
 import { pesos } from "@/lib/dinero";
 import { anotarError } from "@/lib/errores-servidor";
@@ -68,7 +69,7 @@ async function Contenido({ params, searchParams }: Props) {
     }
   }
 
-  const { data: items } = await sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota, oferta").eq("pedido_id", id).order("id");
+  const [{ data: items }, { telefono }] = await Promise.all([sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota, oferta").eq("pedido_id", id).order("id"), obtenerAjustes()]);
   const pasos = PASOS[p.entrega as "delivery" | "retiro"];
   const actual = pasos.indexOf(estado);
   const primerNombre = String(p.nombre).split(" ")[0];
@@ -94,7 +95,7 @@ async function Contenido({ params, searchParams }: Props) {
           ) : estado === "cancelado" ? (
             <>
               <h1 className="mt-2 font-display text-[clamp(48px,9vw,80px)] leading-[0.9]">Pedido cancelado</h1>
-              <p className="mt-4 text-[17px] text-texto/85">Si tienes dudas, llámanos al {NEGOCIO.telefono}.</p>
+              <p className="mt-4 text-[17px] text-texto/85">Si tienes dudas, {telefono ? `llámanos al ${telefono}` : "responde el correo de tu pedido"}.</p>
             </>
           ) : (
             <>
@@ -154,20 +155,26 @@ async function Contenido({ params, searchParams }: Props) {
               <span className="font-display text-[36px] leading-none text-contorno">{pesos(p.total)}</span>
             </p>
             <p className="mt-3 text-[14px] text-tinta/80">
-              {p.entrega === "delivery" ? `Entrega en ${p.direccion}` : `Retiro en ${NEGOCIO.direccion}`}
+              {p.entrega === "delivery" ? (
+                `Entrega en ${p.direccion}`
+              ) : (
+                <>
+                  Retiro en <a href={NEGOCIO.mapa} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-2 underline-offset-2">{NEGOCIO.direccion}</a> · toca para ver el mapa
+                </>
+              )}
             </p>
           </div>
-          {p.estado !== "entregado" && p.estado !== "cancelado" && (
+          {telefono && p.estado !== "entregado" && p.estado !== "cancelado" && (
             <div className="mt-6 flex flex-wrap gap-3">
               <a
-                href={enlaceWhatsApp(NEGOCIO.telefono, `Hola Inka Burger, les escribo por mi pedido #${p.numero}.`)}
+                href={enlaceWhatsApp(telefono, `Hola Inka Burger, les escribo por mi pedido #${p.numero}.`)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex h-12 flex-1 items-center justify-center gap-2 rounded-md bg-lechuga-osc px-4 font-semibold text-white"
               >
                 Escribir por WhatsApp
               </a>
-              <a href={`tel:${NEGOCIO.telefono.replace(/\s/g, "")}`} className="flex h-12 flex-1 items-center justify-center rounded-md border-2 border-linea px-4 font-semibold">
+              <a href={`tel:${telefono.replace(/\s/g, "")}`} className="flex h-12 flex-1 items-center justify-center rounded-md border-2 border-linea px-4 font-semibold">
                 Llamar al local
               </a>
             </div>

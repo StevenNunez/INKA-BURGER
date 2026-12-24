@@ -11,6 +11,6 @@ export default function robots(): MetadataRoute.Robots {
   const sitio = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
   const previa = { userAgent: VISTA_PREVIA, allow: "/", disallow: ["/panel", "/pedido/", "/api/"] };
   return indexar
-    ? { rules: [{ userAgent: "*", allow: "/", disallow: ["/panel", "/pedido/", "/api/"] }], host: sitio }
+    ? { rules: [{ userAgent: "*", allow: "/", disallow: ["/panel", "/pedido/", "/api/"] }], host: sitio, sitemap: `${sitio}/sitemap.xml` }
     : { rules: [previa, { userAgent: "*", disallow: "/" }] };
 }

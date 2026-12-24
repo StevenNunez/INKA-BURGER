@@ -44,7 +44,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | **Salsas de autor** | Una de regalo en cada pedido (pote de 2 oz); las extra se suman al carrito. |
 | **Carrito** | Se guarda en el navegador. Permite cambiar cantidades y anotar por producto («sin cebolla»). |
 | **Entrega** | Delivery por zona (cada una con su costo) o retiro en el local. |
-| **Agenda** | «Lo antes posible» dentro del horario, o un día y hora de los próximos 7 días, con al menos una hora de anticipación. Fuera de horario solo se puede agendar. |
+| **Agenda** | «Lo antes posible» dentro del horario, o un día y hora de los próximos 7 días, con al menos una hora de anticipación. Fuera de horario solo se puede agendar, y los días que el local no abre no se ofrecen. |
 | **Pago** | Mercado Pago Checkout Pro: tarjeta de crédito, débito o saldo. |
 | **Seguimiento** | Página privada del pedido (enlace con token) que se actualiza sola: pagado → en la plancha → listo / en camino → entregado. |
 | **Comprobante** | Si deja su correo, le llega la confirmación con el detalle. |
@@ -56,14 +56,20 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 
 | | |
 |---|---|
-| **Acceso** | «Acceso del local» en el pie del sitio. Con un código de 6 dígitos que llega al correo. Solo entra quien está en la tabla `personal`; las secciones de gestión son solo para el rol administrador. |
+| **Acceso** | «Acceso del local» en el pie del sitio. Con un código que llega al correo. Solo entra quien está en el equipo; las secciones de gestión son solo para administradores. |
+| **Local** | Horario de cada día, feriados y vacaciones, teléfono, Instagram, tiempos de entrega y datos legales. Lo que se guarda cambia en el sitio al tiro. |
+| **Pausar pedidos** | Si el turno no da abasto, se frenan por 30 minutos, 1 hora, el resto del día o hasta reanudar. Con hora de vuelta, se quita sola. |
+| **Cuenta de muestra** | Ve solo pedidos y clientes de ejemplo; el equipo real, solo los de verdad. |
+| **Equipo** | Un administrador da o quita acceso con el correo de la persona, y elige si ve solo los pedidos o todo. La cuenta de soporte técnico sale identificada y no se puede quitar desde ahí. |
 | **Columnas** | Para ahora · Agendados (pasan a «para ahora» 45 minutos antes) · Cerrados hoy. |
 | **Estados** | Un botón para avanzar cada pedido y otro para cancelar. Solo se permiten los cambios que tienen sentido. |
 | **Ventas del día** | Total vendido hoy, sin contar pedidos cancelados ni sin pagar. |
-| **Aviso por correo** | Cada pedido pagado llega al correo del local con el detalle completo. |
+| **Aviso con sonido** | Un pedido nuevo suena y marca la pestaña, y se repite hasta tocar «Enterado» o pasarlo a la plancha. |
+| **Aviso por correo** | Cada pedido pagado llega al correo del local con el detalle completo. Si el correo no sale, se reintenta solo. |
+| **Pagos por revisar** | Un pago que no calza con su pedido (estaba cancelado, se pagó dos veces, otro monto, un reclamo) queda arriba del panel y avisa por correo hasta resolverlo. |
 | **Carta** | Crear y editar productos, combos, salsas y zonas de despacho, con foto. Cada producto lleva su receta y muestra en vivo su costo, ganancia y margen. Botones para sacarlo de la carta o marcarlo agotado por hoy. |
 | **Insumos y stock** | Stock frente al mínimo, días que alcanza al ritmo de venta, lista de compras, registro de compras (recalcula el costo promedio), conteos y mermas, y el historial de movimientos. |
-| **Ofertas** | Ofertas por producto o para toda la carta, por días, horas y fechas, con aviso de cuál rige ahora. Códigos de descuento con lo que vendió y descontó cada uno. |
+| **Ofertas** | Ofertas por producto o para toda la carta, por días, horas y fechas, con aviso de cuál rige ahora. Cada una puede llevar su propia foto y tiene un link que, al compartirlo, muestra una imagen con la foto, el nombre y el precio. Códigos de descuento con lo que vendió y descontó cada uno. |
 | **Clientes** | Cada persona que pagó, agrupada por teléfono, con segmentos automáticos (VIP, frecuente, nuevo, ocasional, en riesgo, dormido), permiso de publicidad, ficha con etiquetas y nota, sus pedidos, WhatsApp con un clic y exportación a Excel. |
 | **Números** | Ventas, ticket promedio, costo de insumos y margen bruto por período, ventas por día, lo más vendido, margen de cada producto con el precio sugerido para un margen objetivo, gastos fijos y punto de equilibrio del mes. |
 
@@ -94,10 +100,10 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 
 ## Las decisiones que sostienen el sistema
 
-1. **El precio lo pone el servidor, nunca el navegador.** El carrito guarda solo qué y cuánto. Al pagar, los precios, la salsa y el despacho se recalculan desde la base.
-2. **Un pedido no llega a cocina sin pago confirmado.** Se marca pagado solo si Mercado Pago dice que el pago está aprobado, es de ese pedido y es por el total exacto en pesos. No basta con que el cliente vuelva al sitio ni con que llegue un aviso.
+1. **El precio lo pone el servidor, nunca el navegador.** El carrito guarda solo qué y cuánto. Al pagar, los precios, la salsa y el despacho se recalculan desde la base. Si el total cambió respecto del que la persona vio (terminó una promo, subió un precio), se le muestra el nuevo antes de cobrar.
+2. **Un pedido no llega a cocina sin pago confirmado.** Se marca pagado solo si Mercado Pago dice que el pago está aprobado, es de ese pedido y es por el total exacto en pesos. No basta con que el cliente vuelva al sitio ni con que llegue un aviso. El enlace de pago dura 30 minutos y se cierra si el local cancela.
 3. **El pedido se copia como fue.** Cada línea guarda nombre y precio del momento. Si mañana cambia la carta, los pedidos de ayer no cambian.
-4. **El seguimiento es privado sin cuenta.** El enlace lleva un token al azar; en la base se guarda solo su huella (hash).
+4. **El seguimiento es privado sin cuenta.** El enlace lleva una llave que no se puede adivinar; en la base se guarda solo su huella (hash). También llega en el correo del pedido.
 5. **El cliente no necesita registrarse.** Nombre, teléfono y, si quiere, correo. Las cuentas quedan para el personal del local. El registro de clientes se arma solo con los pedidos pagados, agrupados por teléfono.
 6. **El stock se mueve una sola vez por pedido.** Se descuenta al confirmarse el pago y se devuelve si el pedido se cancela; el costo de cada insumo es el promedio de sus compras, así el margen siempre está al día.
 7. **Las ofertas no se suman.** De todas las que rigen para un producto se aplica la que deja el menor total, y un código de descuento se aplica sobre el subtotal.
@@ -123,6 +129,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 npm install
 cp .env.example .env.local      # completar Supabase, Mercado Pago y correo
 npm run dev                     # http://localhost:3000
+npm test                        # precios, ofertas, horarios y flujo de pago
 ```
 
 **Base de datos:** el esquema de Supabase (tablas, políticas de RLS, permisos y carta inicial) se administra fuera de este repositorio y se aplica desde el SQL Editor del proyecto. Los proyectos nuevos de Supabase no dan permisos automáticos a la API: cada tabla necesita su `grant` explícito.
@@ -170,6 +177,7 @@ En Vercel (framework Next.js), con estas variables (ver `.env.example`):
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Cobro con Mercado Pago y firma de sus avisos |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS` | Correo saliente (SMTP) |
 | `ADMIN_EMAIL` | Casilla del local; `PEDIDOS_EMAIL` y `AVISO_ERRORES_A` la reemplazan si se quieren separar |
+| `SOPORTE_EMAIL` | Correo de la cuenta de soporte técnico del panel |
 | `PERMITIR_INDEXAR` | `si` al lanzar con dominio y precios definitivos; mientras tanto el sitio no aparece en buscadores |
 
 - **Mercado Pago:** la URL de notificaciones es `https://<dominio>/api/mercadopago/webhook`. El sitio la manda en cada pago cuando corre en https.
@@ -183,7 +191,9 @@ En Vercel (framework Next.js), con estas variables (ver `.env.example`):
 - Cada acción del panel vuelve a revisar en el servidor que quien la hace sea administrador.
 - Los avisos de Mercado Pago se verifican con firma (`MP_WEBHOOK_SECRET`) y el pago siempre se vuelve a consultar con la clave propia.
 - Hay un freno por IP en la creación de pedidos, los códigos de acceso, la revisión de cupones y el reporte de errores.
-- Los errores quedan agrupados en la tabla `errores`. El primero de cada tipo en producción llega por correo.
+- Los errores quedan agrupados en la tabla `errores`. El primero de cada tipo en producción llega por correo, con un tope por hora.
+- Nadie puede mostrar el sitio ni el panel dentro de otra página.
+- Los pedidos que nunca se pagaron se borran a los 7 días, con sus datos personales. `/privacidad` explica qué se guarda y para qué.
 
 ---
 

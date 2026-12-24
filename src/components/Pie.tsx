@@ -1,9 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import InteractiveLogo from "./InteractiveLogo";
-import { horarioTexto, NEGOCIO } from "@/lib/negocio";
+import { obtenerAjustes } from "@/lib/ajustes";
+import { horarioTexto } from "@/lib/local";
+import { NEGOCIO } from "@/lib/negocio";
 
-export default function Pie() {
+export default async function Pie() {
+  const ajustes = await obtenerAjustes();
   return (
     <footer className="bg-fondo px-5 pt-14 pb-28 text-center sm:pb-14">
       <Image src="/marca/inka-isotipo.png" alt="" width={96} height={75} className="mx-auto h-auto w-24" />
@@ -12,22 +15,29 @@ export default function Pie() {
 
       <div className="mx-auto mt-6 max-w-md space-y-1 text-[15px] text-texto/85">
         <p className="font-semibold text-texto">Solo delivery y retiro · sin consumo en el local</p>
-        <p>{NEGOCIO.direccion}</p>
-        <p>{horarioTexto()}</p>
-        <p>
-          <a href={`tel:${NEGOCIO.telefono.replace(/\s/g, "")}`} className="inline-flex min-h-11 items-center hover:text-destaque">
-            {NEGOCIO.telefono}
-          </a>
-        </p>
+        <p>{horarioTexto(ajustes)}</p>
+        {ajustes.telefono && (
+          <p>
+            <a href={`tel:${ajustes.telefono.replace(/\s/g, "")}`} className="inline-flex min-h-11 items-center hover:text-destaque">
+              {ajustes.telefono}
+            </a>
+          </p>
+        )}
       </div>
 
       <nav aria-label="Pie" className="mt-4 flex flex-wrap justify-center gap-x-4 text-[15px] font-semibold text-destaque [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:px-1">
         <Link href="/#burgers" className="hover:text-texto">Burgers</Link>
         <Link href="/#sandwiches" className="hover:text-texto">Sándwiches</Link>
         <Link href="/#salsas" className="hover:text-texto">Salsas</Link>
+        <Link href="/promos" className="hover:text-texto">Promos</Link>
         <Link href="/pedir" transitionTypes={["nav-forward"]} className="hover:text-texto">Tu pedido</Link>
-        <a href={NEGOCIO.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-texto">Instagram</a>
+        {ajustes.instagram && <a href={ajustes.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-texto">Instagram</a>}
       </nav>
+
+      <p className="flex flex-wrap justify-center gap-x-4 text-[14px] text-texto-2 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:px-1 [&>a]:underline-offset-4">
+        <Link href="/terminos" className="hover:text-texto hover:underline">Términos</Link>
+        <Link href="/privacidad" className="hover:text-texto hover:underline">Privacidad</Link>
+      </p>
 
       <p className="mt-8 font-mono text-xs tracking-[0.12em] text-texto-2 uppercase">Pagos seguros con Mercado Pago</p>
 

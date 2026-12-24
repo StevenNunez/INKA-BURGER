@@ -10,12 +10,15 @@ export default function BotonAgregar({
   texto = "¡La quiero!",
   grande = false,
   agotado = false,
+  cuantas = 1,
 }: {
   productoId: string;
   nombre: string;
   texto?: string;
   grande?: boolean;
   agotado?: boolean;
+  /** Cuántas suma cada toque (2 en un 2x1). */
+  cuantas?: number;
 }) {
   const { agregar, items } = useCarrito();
   const [hecho, setHecho] = useState(false);
@@ -26,7 +29,7 @@ export default function BotonAgregar({
       type="button"
       disabled={agotado}
       onClick={() => {
-        agregar(productoId);
+        agregar(productoId, cuantas);
         setHecho(true);
         setTimeout(() => setHecho(false), 1200);
       }}

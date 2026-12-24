@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
-import { momentoDeChile, ofertaVigente, precioDeVitrina } from "./ofertas";
+import { momentoDeChile, ofertaMasTardeHoy, ofertaTerminada, ofertaVigente, precioDeVitrina } from "./ofertas";
 import type { Carta, Oferta, Producto, Salsa } from "./tipos";
 import { supabaseDeServicioObligatorio } from "./supabase/servidor";
 
@@ -17,6 +17,8 @@ export async function obtenerCarta(): Promise<Carta> {
     ...carta,
     productos: carta.productos.map((p) => ({ ...p, vitrina: precioDeVitrina(p, carta.ofertas, m) })),
     ofertasVigentes: carta.ofertas.filter((o) => ofertaVigente(o, m)).map((o) => o.id),
+    ofertasMasTarde: carta.ofertas.filter((o) => ofertaMasTardeHoy(o, m)).map((o) => o.id),
+    ofertasTerminadas: carta.ofertas.filter((o) => ofertaTerminada(o, m)).map((o) => o.id),
   };
 }
 
@@ -30,7 +32,7 @@ export async function leerCarta(): Promise<Carta> {
     sb.from("productos").select("id, categoria, nombre, descripcion, precio, foto, etiqueta, destacado, orden, agotado").eq("activo", true).order("orden"),
     sb.from("salsas").select("id, nombre, descripcion, color, precio_extra, orden").eq("activo", true).order("orden"),
     sb.from("zonas_despacho").select("id, nombre, detalle, costo, orden").eq("activo", true).order("orden"),
-    sb.from("ofertas").select("id, nombre, tipo, producto_id, precio_oferta, porcentaje, desde, hasta, dias, hora_desde, hora_hasta").eq("activo", true),
+    sb.from("ofertas").select("*").eq("activo", true),
     sb.from("combo_componentes").select("combo_id, producto_id, cantidad"),
     sb.from("insumos").select("id, stock"),
     sb.from("recetas").select("item_tipo, item_id, insumo_id, cantidad"),

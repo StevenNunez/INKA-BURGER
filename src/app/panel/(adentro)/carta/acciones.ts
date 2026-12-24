@@ -66,20 +66,30 @@ export async function guardarProducto(datos: z.input<typeof EsquemaProducto>): P
   const { error } = p.id ? await sb.from("productos").update(fila).eq("id", id) : await sb.from("productos").insert(fila);
   if (error) return fallo("panel/carta/guardar", error, a.user_id);
 
-  const r1 = await sb.from("recetas").delete().eq("item_tipo", "producto").eq("item_id", id);
-  const r2 = p.receta.length
-    ? await sb.from("recetas").insert(sumarRepetidos(p.receta).map((r) => ({ item_tipo: "producto", item_id: id, insumo_id: r.insumoId, cantidad: r.cantidad })))
+  const componentes = p.categoria === "combo" ? p.componentes : [];
+  const c1 = componentes.length
+    ? await sb.from("combo_componentes").upsert(componentes.map((c) => ({ combo_id: id, producto_id: c.productoId, cantidad: c.cantidad })), { onConflict: "combo_id,producto_id" })
     : { error: null };
-  const c1 = await sb.from("combo_componentes").delete().eq("combo_id", id);
-  const c2 =
-    p.categoria === "combo" && p.componentes.length
-      ? await sb.from("combo_componentes").insert(p.componentes.map((c) => ({ combo_id: id, producto_id: c.productoId, cantidad: c.cantidad })))
-      : { error: null };
-  const e = r1.error ?? r2.error ?? c1.error ?? c2.error;
+  let sobran = sb.from("combo_componentes").delete().eq("combo_id", id);
+  if (componentes.length) sobran = sobran.not("producto_id", "in", `(${componentes.map((c) => `"${c.productoId.replace(/["\\]/g, "")}"`).join()})`);
+  const e = (await guardarReceta("producto", id, p.receta)) ?? c1.error ?? (await sobran).error;
   if (e) return fallo("panel/carta/receta", e, a.user_id);
 
   listo();
   return { id };
+}
+
+/** Guarda la receta nueva y después saca lo que sobra: si algo falla en medio, nunca queda sin receta. */
+async function guardarReceta(tipo: "producto" | "salsa", id: string, receta: { insumoId: string; cantidad: number }[]) {
+  const sb = supabaseDeServicioObligatorio();
+  const filas = sumarRepetidos(receta).map((r) => ({ item_tipo: tipo, item_id: id, insumo_id: r.insumoId, cantidad: r.cantidad }));
+  if (filas.length) {
+    const { error } = await sb.from("recetas").upsert(filas, { onConflict: "item_tipo,item_id,insumo_id" });
+    if (error) return error;
+  }
+  let sobran = sb.from("recetas").delete().eq("item_tipo", tipo).eq("item_id", id);
+  if (filas.length) sobran = sobran.not("insumo_id", "in", `(${filas.map((f) => f.insumo_id).join()})`);
+  return (await sobran).error;
 }
 
 /** Si la misma fila de insumo viene dos veces, se suma en una. */
@@ -145,11 +155,8 @@ export async function guardarSalsa(datos: z.input<typeof EsquemaSalsa>): Promise
   const fila = { id, nombre: s.nombre, descripcion: s.descripcion, color: s.color, precio_extra: s.precio_extra, activo: s.activo };
   const { error } = s.id ? await sb.from("salsas").update(fila).eq("id", id) : await sb.from("salsas").insert({ ...fila, orden: 100 });
   if (error) return fallo("panel/carta/salsa", error, a.user_id);
-  await sb.from("recetas").delete().eq("item_tipo", "salsa").eq("item_id", id);
-  if (s.receta.length) {
-    const { error: e2 } = await sb.from("recetas").insert(sumarRepetidos(s.receta).map((r) => ({ item_tipo: "salsa", item_id: id, insumo_id: r.insumoId, cantidad: r.cantidad })));
-    if (e2) return fallo("panel/carta/salsa-receta", e2, a.user_id);
-  }
+  const e2 = await guardarReceta("salsa", id, s.receta);
+  if (e2) return fallo("panel/carta/salsa-receta", e2, a.user_id);
   listo();
   return { id };
 }

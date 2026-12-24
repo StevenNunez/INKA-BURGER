@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import PaginaLegal, { QuienResponde } from "@/components/PaginaLegal";
+import { obtenerAjustes } from "@/lib/ajustes";
+import { horarioTexto } from "@/lib/local";
+import { NEGOCIO } from "@/lib/negocio";
+
+export const metadata: Metadata = { title: "Términos", description: "Cómo funciona pedir en Inka Burger: precios, pago, delivery, retiro y qué pasa si algo sale mal." };
+
+export default async function Terminos() {
+  const ajustes = await obtenerAjustes();
+  return (
+    <PaginaLegal titulo="Términos" bajada="Cómo funciona pedir aquí, en simple.">
+      <h2>Quién te vende</h2>
+      <QuienResponde />
+      <h2>Precios y ofertas</h2>
+      <p>Los precios están en pesos chilenos e incluyen IVA. El despacho se cobra aparte según tu zona, y lo ves antes de pagar. Las ofertas valen en los días y horas que se indican y no se suman entre ellas. Si un precio cambia mientras armas tu pedido, te mostramos el nuevo total antes de cobrarte.</p>
+      <h2>Tu pedido</h2>
+      <p>El pedido queda confirmado cuando Mercado Pago aprueba el pago. Tienes {NEGOCIO.pagoMinutos} minutos para pagarlo; si se hace la hora de cierre, menos. Nuestro horario: {horarioTexto(ajustes).toLowerCase()}. También puedes agendar para más tarde.</p>
+      <h2>Entrega y retiro</h2>
+      <p>Los tiempos que mostramos son estimados: {ajustes.demora.retiro} minutos para retiro y {ajustes.demora.delivery} para delivery. Puedes ver en qué va tu pedido con tu enlace de seguimiento.</p>
+      <h2>Si quieres cancelar</h2>
+      <p>Llámanos lo antes posible. Es comida que se prepara al momento: una vez que está en la plancha, no podemos cancelarla.</p>
+      <h2>Si algo sale mal</h2>
+      <p>Si no podemos preparar tu pedido, te devolvemos lo pagado por Mercado Pago. Si llegó incompleto, equivocado o en mal estado, avísanos y lo resolvemos. Nada de esto limita los derechos que te da la ley de protección al consumidor.</p>
+      <h2>Alergias</h2>
+      <p>En el local se trabaja con gluten, lácteos, huevo y otros alérgenos. Si tienes una alergia, llámanos antes de pedir.</p>
+      <h2>Tus datos</h2>
+      <p>
+        Están explicados en <Link href="/privacidad" className="font-semibold text-destaque underline underline-offset-4">Privacidad</Link>.
+      </p>
+    </PaginaLegal>
+  );
+}

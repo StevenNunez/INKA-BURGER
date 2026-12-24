@@ -1,28 +1,25 @@
 /**
- * Datos del local. Los marcados PROVISORIO los tiene que confirmar el dueño
- * (16-12-2026): dirección, teléfono, horario e Instagram todavía no los tenemos.
+ * Lo fijo del local y del funcionamiento del sitio. El horario, el contacto y los datos
+ * legales los cambia el local desde el panel: ver `local.ts`.
  */
 export const NEGOCIO = {
   nombre: "Inka Burger",
   lema: "Burgers y sándwiches artesanales",
-  direccion: "Dirección por confirmar", // PROVISORIO
-  telefono: "+56 9 0000 0000", // PROVISORIO
-  instagram: "https://www.instagram.com/", // PROVISORIO
+  /** Solo se muestra a quien elige retiro (decisión del dueño, 21-12-2026). */
+  direccion: "Calle Tiaca 1584, La Serena",
+  /** Abre Google Maps (la app, en el teléfono) con el local marcado. */
+  mapa: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Calle Tiaca 1584, La Serena, Chile")}`,
   zonaHoraria: "America/Santiago",
-  /** Horario de cocina, todos los días. PROVISORIO. Minutos desde medianoche. */
-  abre: 12 * 60 + 30,
-  cierra: 23 * 60,
-  /** Cuánto tarda un pedido "para ahora", para mostrarlo. */
-  demoraMinutos: { retiro: "20 a 30", delivery: "40 a 55" },
   /** Un pedido agendado: con al menos esta anticipación y hasta estos días. */
   agendaMinimoMinutos: 60,
   agendaMaximoDias: 7,
+  /** Cuánto dura el enlace de pago. Menos que la anticipación mínima de un agendado. */
+  pagoMinutos: 30,
 } as const;
 
-export const horarioTexto = () => `Todos los días, ${hhmm(NEGOCIO.abre)} a ${hhmm(NEGOCIO.cierra)}`;
-
+/** 750 → "12:30". La medianoche de cierre (1440) es "00:00". */
 export function hhmm(minutos: number) {
-  return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+  return `${String(Math.floor(minutos / 60) % 24).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
 }
 
 /** Fecha (AAAA-MM-DD) y minutos del día en la hora de Chile. */
@@ -40,10 +37,16 @@ export function horaDeChile(d = new Date()) {
   return { fecha: `${v("year")}-${v("month")}-${v("day")}`, minutos: Number(v("hour")) * 60 + Number(v("minute")) };
 }
 
-export function abiertoAhora(d = new Date()) {
-  const { minutos } = horaDeChile(d);
-  return minutos >= NEGOCIO.abre && minutos < NEGOCIO.cierra;
+/** Suma días a una fecha AAAA-MM-DD. */
+export function sumarDias(fecha: string, dias: number) {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
 }
+
+/** "2026-12-25" → "viernes 25 de dic". */
+export const fechaCorta = (fecha: string) =>
+  new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }).format(new Date(`${fecha}T12:00:00Z`)).replace(",", "");
 
 /** Convierte fecha + hora de Chile a un instante. Prueba los dos desfases posibles de Chile (-03 y -04). */
 export function instanteDeChile(fecha: string, minutos: number): Date | null {
@@ -56,15 +59,11 @@ export function instanteDeChile(fecha: string, minutos: number): Date | null {
   return null;
 }
 
-/** Valida una hora agendada: dentro del horario, con anticipación y no muy lejos. */
-export function revisarAgenda(fecha: string, minutos: number, ahora = new Date()): string | null {
-  if (minutos < NEGOCIO.abre || minutos > NEGOCIO.cierra - 15) return `Elige una hora entre ${hhmm(NEGOCIO.abre)} y ${hhmm(NEGOCIO.cierra - 15)}.`;
-  const d = instanteDeChile(fecha, minutos);
-  if (!d) return "Esa fecha no es válida.";
-  const diff = d.getTime() - ahora.getTime();
-  if (diff < NEGOCIO.agendaMinimoMinutos * 60_000) return `Agenda con al menos ${NEGOCIO.agendaMinimoMinutos} minutos de anticipación.`;
-  if (diff > NEGOCIO.agendaMaximoDias * 86_400_000) return `Puedes agendar hasta ${NEGOCIO.agendaMaximoDias} días adelante.`;
-  return null;
+/** Cuándo empieza un día en Chile. El día que se adelanta la hora no existe la medianoche: parte a la 01:00. */
+export function inicioDelDia(fecha: string): Date {
+  const d = instanteDeChile(fecha, 0) ?? instanteDeChile(fecha, 60);
+  if (!d) throw new Error(`Fecha no válida: ${fecha}`);
+  return d;
 }
 
 export const fechaLarga = (d: Date | string) =>

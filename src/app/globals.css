@@ -63,23 +63,6 @@
   --sombra-titulo: transparent;
   --brillo-hero: rgba(246, 178, 26, 0.3);
 }
-/* Alternativas del modo claro para comparar: ?paleta=kraft, ?paleta=blanco (?paleta=papel vuelve). */
-:root[data-paleta="kraft"] {
-  --color-fondo: #ebdabd;
-  --color-superficie: #fbf1dc;
-  --color-superficie-2: #f3e3c6;
-  --color-linea: #cdb48e;
-  --color-texto-2: #574030;
-  --color-exito: #106402;
-  --color-aviso: #a8160a;
-  --brillo-hero: rgba(255, 248, 236, 0.6);
-}
-:root[data-paleta="blanco"] {
-  --color-fondo: #ffffff;
-  --color-superficie: #fff8ec;
-  --color-superficie-2: #fff1d6;
-  --color-linea: #ecdfcb;
-}
 :root[data-tema="oscuro"] {
   color-scheme: dark;
   --color-fondo: #140b07;

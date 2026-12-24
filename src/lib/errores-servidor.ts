@@ -22,6 +22,13 @@ export type ErrorAnotado = {
   usuarioId?: string | null;
 };
 
+/**
+ * Topes por hora, contados en la base (valen para todos los servidores a la vez). /api/errores es
+ * pública: sin esto, cualquiera podría llenar la tabla y bloquear la casilla que confirma los pedidos.
+ */
+const CORREOS_POR_HORA = { navegador: 5, servidor: 15 };
+const NUEVOS_DEL_NAVEGADOR_POR_HORA = 100;
+
 const AVISO_A = () => process.env.AVISO_ERRORES_A?.trim() || process.env.ADMIN_EMAIL?.trim() || "hola@teolabs.app";
 
 function normalizar(mensaje: string) {
@@ -55,6 +62,14 @@ export async function anotarError(e: ErrorAnotado): Promise<void> {
     const sb = supabaseDeServicio();
     if (!sb) return;
 
+    const { count } = await sb
+      .from("errores")
+      .select("huella", { head: true, count: "exact" })
+      .eq("origen", e.origen)
+      .gte("primera_vez", new Date(Date.now() - 3600_000).toISOString());
+    const nuevosEnLaHora = count ?? 0;
+    if (e.origen === "navegador" && nuevosEnLaHora >= NUEVOS_DEL_NAVEGADOR_POR_HORA) return;
+
     const huella = createHash("sha256").update(`${e.origen}|${e.donde}|${normalizar(mensaje)}`).digest("hex").slice(0, 32);
     const { data: esNuevo, error } = await sb.rpc("registrar_error", {
       p_huella: huella,
@@ -70,7 +85,7 @@ export async function anotarError(e: ErrorAnotado): Promise<void> {
     }
 
     // Solo desde producción: probando en localhost no se llena la casilla.
-    if (esNuevo === true && entorno === "production" && correoConfigurado()) {
+    if (esNuevo === true && entorno === "production" && nuevosEnLaHora < CORREOS_POR_HORA[e.origen] && correoConfigurado()) {
       await enviarCorreo({
         para: AVISO_A(),
         asunto: `Error nuevo en Inka Burger · ${e.donde}`,

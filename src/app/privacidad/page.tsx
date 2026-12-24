@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import PaginaLegal, { QuienResponde } from "@/components/PaginaLegal";
+
+export const metadata: Metadata = { title: "Privacidad", description: "Qué datos pide Inka Burger al hacer un pedido, para qué los usa y cómo pedir que los corrijan o borren." };
+
+export default function Privacidad() {
+  return (
+    <PaginaLegal titulo="Privacidad" bajada="Qué datos te pedimos, para qué los usamos y cómo pedir que los corrijamos o borremos.">
+      <h2>Quién responde por tus datos</h2>
+      <QuienResponde />
+      <h2>Qué te pedimos y para qué</h2>
+      <ul>
+        <li><b>Nombre y teléfono:</b> para preparar tu pedido y ubicarte si hay un problema.</li>
+        <li><b>Dirección, solo si pides delivery:</b> para llevarte el pedido.</li>
+        <li><b>Correo, si quieres dejarlo:</b> para mandarte la confirmación y el enlace de seguimiento.</li>
+        <li><b>Lo que pediste y tus notas:</b> para prepararlo y llevar las cuentas del local.</li>
+      </ul>
+      <p>También llevamos un registro de cuántas veces nos has comprado, agrupado por teléfono.</p>
+      <h2>Ofertas</h2>
+      <p>Solo te escribimos con ofertas si marcas esa casilla al pedir. Es opcional y puedes pedirnos que te saquemos cuando quieras.</p>
+      <h2>Tu tarjeta</h2>
+      <p>Pagas en Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta: solo recibimos la confirmación del pago, su monto y su número.</p>
+      <h2>Con quién se comparten</h2>
+      <p>No vendemos tus datos. Los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento) y Zoho (correo). Algunos guardan la información fuera de Chile.</p>
+      <h2>Cuánto los guardamos</h2>
+      <p>Los pedidos que nunca se pagaron se borran a los pocos días. Los pagados quedan como registro de ventas del local.</p>
+      <h2>Lo que queda en tu teléfono o computador</h2>
+      <p>Tu carrito, los datos con que pediste la última vez y tu preferencia de colores se guardan en tu propio navegador, para no pedírtelos de nuevo. Se borran al limpiar los datos del sitio. No usamos cookies de publicidad.</p>
+      <h2>Tus derechos</h2>
+      <p>Puedes pedirnos ver tus datos, corregirlos, borrarlos, llevártelos u oponerte a que los usemos. Escríbenos o llámanos por los medios de arriba.</p>
+    </PaginaLegal>
+  );
+}
