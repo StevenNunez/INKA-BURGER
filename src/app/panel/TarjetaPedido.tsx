@@ -7,7 +7,7 @@ import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
 import { NEGOCIO } from "@/lib/negocio";
 import { NOMBRE_ESTADO, PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
-import { asignarRepartidor, cambiarEstado, ponerBolsas } from "./acciones";
+import { asignarRepartidor, cambiarEstado, ofrecerEnvio, ponerBolsas } from "./acciones";
 
 export type PedidoPanel = {
   id: string;
@@ -36,6 +36,7 @@ export type PedidoPanel = {
   bolsas: number | null;
   impreso_en: string | null;
   repartidor_id: string | null;
+  ofrecido_en: string | null;
   pago_repartidor: number | null;
   repartidor_pagado_en: string | null;
   pedido_items: {
@@ -87,7 +88,7 @@ function siguientes(p: PedidoPanel): { estado: EstadoPedido; texto: string; prin
   }
 }
 
-export type RepartidorOpcion = { id: string; nombre: string };
+export type RepartidorOpcion = { id: string; nombre: string; disponible: boolean };
 
 export default function TarjetaPedido({ p, repartidores = [] }: { p: PedidoPanel; repartidores?: RepartidorOpcion[] }) {
   const [pendiente, iniciar] = useTransition();
@@ -185,6 +186,7 @@ export default function TarjetaPedido({ p, repartidores = [] }: { p: PedidoPanel
               {repartidores.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.nombre}
+                  {r.disponible ? " · activo" : ""}
                 </option>
               ))}
               {p.repartidor_id && !repartidores.some((r) => r.id === p.repartidor_id) && <option value={p.repartidor_id}>Repartidor inactivo</option>}
@@ -196,6 +198,14 @@ export default function TarjetaPedido({ p, repartidores = [] }: { p: PedidoPanel
                 </option>
               ))}
             </select>
+            {!p.repartidor_id && ["en_preparacion", "listo"].includes(p.estado) && (
+              <p className="flex w-full flex-wrap items-center justify-between gap-2 text-texto-2">
+                <span>{!repartidores.some((r) => r.disponible) ? "No hay repartidores activos ahora." : p.ofrecido_en ? "Ofrecido a los repartidores activos." : "Todavía no se ofrece."}</span>
+                <button type="button" disabled={pendiente} onClick={() => hacer(() => ofrecerEnvio(p.id))} className="min-h-10 font-semibold text-destaque underline underline-offset-4 disabled:opacity-50">
+                  {p.ofrecido_en ? "Ofrecer de nuevo" : "Ofrecer"}
+                </button>
+              </p>
+            )}
           </div>
         )}
 

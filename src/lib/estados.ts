@@ -3,6 +3,7 @@ import "server-only";
 import { after } from "next/server";
 import { avisarCambio } from "./avisos";
 import { anotarError } from "./errores-servidor";
+import { avisarAlQueLleva, ofrecer } from "./reparto";
 import { supabaseDeServicioObligatorio } from "./supabase/servidor";
 import type { EstadoPedido } from "./tipos";
 
@@ -26,5 +27,8 @@ export async function moverEstado(pedidoId: string, desde: EstadoPedido, nuevo: 
   if (!movido) return "cambio";
   // Después de responder: nadie espera a los avisos. Uno que nunca se pagó se cancela en silencio.
   if (desde !== "pendiente_pago") after(() => avisarCambio(pedidoId, nuevo));
+  // Entra a la plancha: los repartidores activos ya pueden tomarlo y llegar mientras se prepara.
+  if (nuevo === "en_preparacion") after(() => ofrecer(pedidoId));
+  after(() => avisarAlQueLleva(pedidoId, nuevo));
   return "movido";
 }

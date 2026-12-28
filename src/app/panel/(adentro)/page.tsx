@@ -9,6 +9,7 @@ import { demoraTexto, extraVigente, horarioTexto, textoEstado } from "@/lib/loca
 import { fechaLarga, hhmm, horaDeChile, inicioDelDia, NEGOCIO } from "@/lib/negocio";
 import { exigirPersonal, veDemo } from "@/lib/panel";
 import { leerOcupados, limpiarSinPagar, reintentarAvisos } from "@/lib/pedidos";
+import { disponible } from "@/lib/reparto";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 import { PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
 import TarjetaPedido, { type PedidoPanel, type RepartidorOpcion } from "../TarjetaPedido";
@@ -61,14 +62,14 @@ async function cargarPedidos(demo: boolean) {
   const [{ data, error }, porRevisar, pruebas, reparto, opiniones, ocupados] = await Promise.all([
    sb
     .from("pedidos")
-    .select("id, numero, nombre, apodo, telefono, email, entrega, direccion, direccion_detalle, lat, lon, distancia_km, direccion_por_revisar, zona_id, cuando, agendado_para, salsa_incluida, notas, total, costo_despacho, estado, creado_en, es_demo, mp_preference_id, medio_pago, bolsas, impreso_en, repartidor_id, pago_repartidor, repartidor_pagado_en, pedido_items(nombre, cantidad, nota, tipo, para), salsas(nombre)")
+    .select("id, numero, nombre, apodo, telefono, email, entrega, direccion, direccion_detalle, lat, lon, distancia_km, direccion_por_revisar, zona_id, cuando, agendado_para, salsa_incluida, notas, total, costo_despacho, estado, creado_en, es_demo, mp_preference_id, medio_pago, bolsas, impreso_en, ofrecido_en, repartidor_id, pago_repartidor, repartidor_pagado_en, pedido_items(nombre, cantidad, nota, tipo, para), salsas(nombre)")
     .eq("es_demo", demo)
     .or(`estado.in.(${EN_CURSO.join(",")}),creado_en.gte.${inicioHoy.toISOString()},agendado_para.gte.${inicioHoy.toISOString()}`)
     .order("creado_en", { ascending: false })
     .limit(200),
    sb.from("pagos_por_revisar").select("clave, mp_payment_id, motivo, monto, moneda, pedidos!inner(numero, nombre, telefono, total, es_demo)").eq("resuelto", false).eq("pedidos.es_demo", demo).order("creado_en", { ascending: false }).limit(20),
    sb.from("pedidos").select("id", { head: true, count: "exact" }).eq("mp_preference_id", PAGO_SIMULADO).eq("es_demo", demo),
-   sb.from("repartidores").select("id, nombre").eq("activo", true).eq("es_demo", demo).order("nombre"),
+   sb.from("repartidores").select("id, nombre, disponible_hasta").eq("activo", true).eq("es_demo", demo).order("nombre"),
    sb.from("resenas").select("pedido_id, estrellas, comentario, pedidos!inner(numero, nombre, telefono, es_demo)").eq("vista", false).lte("estrellas", 3).eq("pedidos.es_demo", demo).order("creado_en", { ascending: false }).limit(10),
    leerOcupados(demo),
   ]);
@@ -107,7 +108,7 @@ async function cargarPedidos(demo: boolean) {
   return {
     ahora, agendados, cerrados, sinPago, transferencias, vendidoHoy, pagos, nuevos, porImprimir, tomados,
     pruebas: pruebas.count ?? 0,
-    repartidores: (reparto.data ?? []) as RepartidorOpcion[],
+    repartidores: (reparto.data ?? []).map((r): RepartidorOpcion => ({ id: r.id, nombre: r.nombre, disponible: disponible(r) })).sort((a, b) => Number(b.disponible) - Number(a.disponible)),
     opiniones: (opiniones.data ?? []) as unknown as ResenaNueva[],
   };
 }

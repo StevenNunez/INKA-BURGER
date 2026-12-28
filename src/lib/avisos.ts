@@ -112,7 +112,7 @@ async function enviarPush(telefonos: Dispositivo[], aviso: { titulo: string; cue
 }
 
 /** Suena en los teléfonos del equipo que lo activaron en el panel. Nunca lanza. Quien sale de `personal` deja de recibirlos. */
-export async function avisarEquipo(a: { titulo: string; cuerpo: string; tag: string }, demo: boolean): Promise<void> {
+export async function avisarEquipo(a: { titulo: string; cuerpo: string; tag: string; url?: string }, demo: boolean): Promise<void> {
   try {
     if (!process.env.VAPID_PRIVATE_KEY) return;
     const sb = supabaseDeServicioObligatorio();
@@ -122,9 +122,21 @@ export async function avisarEquipo(a: { titulo: string; cuerpo: string; tag: str
     if (!ids.length) return;
     const { data, error: e2 } = await sb.from("avisos_dispositivos").select("id, endpoint, p256dh, auth").eq("equipo", true).in("user_id", ids);
     if (e2) throw e2;
-    await enviarPush((data ?? []) as Dispositivo[], { ...a, url: "/panel" });
+    await enviarPush((data ?? []) as Dispositivo[], { ...a, url: a.url ?? "/panel" });
   } catch (e) {
     await anotarError({ origen: "servidor", donde: "avisos/equipo", error: e });
+  }
+}
+
+/** Suena en los teléfonos de estas cuentas. Lo usa el reparto. Nunca lanza. */
+export async function avisarCuentas(cuentas: string[], a: { titulo: string; cuerpo: string; tag: string; url: string }): Promise<void> {
+  if (!cuentas.length || !process.env.VAPID_PRIVATE_KEY) return;
+  try {
+    const { data, error } = await supabaseDeServicioObligatorio().from("avisos_dispositivos").select("id, endpoint, p256dh, auth").in("user_id", cuentas);
+    if (error) throw error;
+    await enviarPush((data ?? []) as Dispositivo[], a);
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "avisos/cuentas", error: e });
   }
 }
 

@@ -7,9 +7,9 @@ import { pesos } from "@/lib/dinero";
 import { NEGOCIO } from "@/lib/negocio";
 import { Aviso, Etiqueta, Interruptor, useAccion } from "../../Controles";
 import { Caja, Cifra, claseBoton, claseBotonSuave, claseCampo, Encabezado, Vacio } from "../../ui";
-import { guardarRepartidor, pagarRepartidor } from "./acciones";
+import { guardarRepartidor, pagarRepartidor, responderPostulacion } from "./acciones";
 
-export type RepartidorFila = { id: string; nombre: string; telefono: string; activo: boolean };
+export type RepartidorFila = { id: string; nombre: string; telefono: string; email: string; vehiculo: string; estado: "postulado" | "aprobado" | "rechazado"; activo: boolean; disponible: boolean };
 export type Despacho = {
   id: string;
   numero: number;
@@ -27,8 +27,11 @@ export type Despacho = {
 const suma = (l: Despacho[], k: "pago_repartidor" | "costo_despacho") => l.reduce((s, d) => s + (d[k] ?? 0), 0);
 const cuando = (d: string) => new Intl.DateTimeFormat("es-CL", { timeZone: NEGOCIO.zonaHoraria, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(d));
 
-export default function Repartidores({ repartidores, deuda, pagado }: { repartidores: RepartidorFila[]; deuda: Despacho[]; pagado: Despacho[] }) {
+export default function Repartidores({ repartidores: todos, deuda, pagado }: { repartidores: RepartidorFila[]; deuda: Despacho[]; pagado: Despacho[] }) {
   const [nuevo, setNuevo] = useState(false);
+  const repartidores = todos.filter((r) => r.estado === "aprobado");
+  const postulados = todos.filter((r) => r.estado === "postulado");
+  const rechazados = todos.filter((r) => r.estado === "rechazado");
   const entregados = deuda.filter((d) => d.estado === "entregado");
   const todo = [...entregados, ...pagado];
   const diferencia = suma(todo, "costo_despacho") - suma(todo, "pago_repartidor");
@@ -42,7 +45,7 @@ export default function Repartidores({ repartidores, deuda, pagado }: { repartid
         titulo="Repartidores"
         bajada={
           <>
-            Se asignan en cada pedido. Lo que gana el repartidor sale de la distancia y se cambia en{" "}
+            Los activos reciben cada envío en su teléfono y se lo queda quien lo acepta primero. También puedes asignarlos a mano. Se inscriben en <b className="text-texto">inkaburger.cl/reparto</b>. Lo que gana el repartidor sale de la distancia y se cambia en{" "}
             <Link href="/panel/carta" className="underline underline-offset-2">
               Carta → Zonas de despacho
             </Link>
@@ -54,6 +57,28 @@ export default function Repartidores({ repartidores, deuda, pagado }: { repartid
           + Nuevo repartidor
         </button>
       </Encabezado>
+
+      {postulados.length > 0 && (
+        <Caja titulo="Quieren repartir" className="mt-6 border-2 !border-destaque">
+          <p className="text-[14px] text-texto-2">Van a ver la dirección y el teléfono de tus clientes: habla con cada persona y revisa sus documentos antes de aprobar.</p>
+          <ul className="mt-2 divide-y divide-linea">
+            {postulados.map((r) => (
+              <Postulacion key={r.id} r={r} />
+            ))}
+          </ul>
+        </Caja>
+      )}
+
+      {rechazados.length > 0 && (
+        <details className="mt-4 text-[14px]">
+          <summary className="min-h-11 cursor-pointer py-3 text-texto-2">Rechazados ({rechazados.length})</summary>
+          <ul className="divide-y divide-linea rounded-lg border border-linea px-4">
+            {rechazados.map((r) => (
+              <Postulacion key={r.id} r={r} />
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <Cifra etiqueta="Por pagar" valor={pesos(suma(entregados, "pago_repartidor"))} detalle={`${entregados.length} despachos entregados`} />
@@ -121,6 +146,10 @@ function Cuenta({ r, despachos }: { r: RepartidorFila; despachos: Despacho[] }) 
           <Ficha r={r} onListo={() => setEditar(false)} />
         </div>
       )}
+      <p className="mb-2 text-[14px] text-texto-2">
+        {r.disponible && r.activo && <b className="text-exito">● Activo ahora </b>}
+        {[r.telefono, r.vehiculo, r.email || "sin correo: no puede entrar a la app"].filter(Boolean).join(" · ")}
+      </p>
       {!r.activo && <p className="mb-2 text-[14px] text-texto-2">Inactivo: no aparece para asignar.</p>}
       {despachos.length === 0 ? (
         <p className="text-[15px] text-texto-2">Sin despachos por pagar.</p>
@@ -160,24 +189,57 @@ function Cuenta({ r, despachos }: { r: RepartidorFila; despachos: Despacho[] }) 
   );
 }
 
+function Postulacion({ r }: { r: RepartidorFila }) {
+  const { pendiente, error, correr } = useAccion("panel/repartidores/postulacion");
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3 last:pb-0">
+      <div className="min-w-0">
+        <p className="font-semibold">
+          {r.nombre} · {r.vehiculo}
+        </p>
+        <p className="text-[14px] break-words text-texto-2">
+          <a href={`tel:${r.telefono}`} className="underline">
+            {r.telefono}
+          </a>{" "}
+          · {r.email}
+        </p>
+        <Aviso error={error} />
+      </div>
+      <div className="flex gap-2">
+        {r.estado === "postulado" && <button type="button" disabled={pendiente} className={`${claseBotonSuave} !h-11`} onClick={() => window.confirm(`¿Rechazar a ${r.nombre}?`) && correr(() => responderPostulacion(r.id, false))}>
+          Rechazar
+        </button>}
+        <button type="button" disabled={pendiente} className={claseBoton} onClick={() => correr(() => responderPostulacion(r.id, true))}>
+          Aprobar
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function Ficha({ r, onListo }: { r?: RepartidorFila; onListo: () => void }) {
-  const [f, setF] = useState({ nombre: r?.nombre ?? "", telefono: r?.telefono ?? "", activo: r?.activo ?? true });
+  const [f, setF] = useState({ nombre: r?.nombre ?? "", telefono: r?.telefono ?? "", email: r?.email ?? "", activo: r?.activo ?? true });
   const { pendiente, error, correr } = useAccion("panel/repartidores/guardar");
   return (
-    <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+    <div className="grid items-end gap-3 sm:grid-cols-2">
       <Etiqueta texto="Nombre">
         <input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} maxLength={60} className={claseCampo} />
       </Etiqueta>
       <Etiqueta texto="Teléfono (opcional)">
         <input value={f.telefono} onChange={(e) => setF({ ...f, telefono: e.target.value })} inputMode="tel" maxLength={20} className={claseCampo} />
       </Etiqueta>
+      <div className="sm:col-span-2">
+        <Etiqueta texto="Correo (opcional)" ayuda="Con ese correo entra a inkaburger.cl/reparto y recibe los envíos en su teléfono.">
+          <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={120} className={claseCampo} />
+        </Etiqueta>
+      </div>
       <label className="flex items-center gap-2 pb-3 text-[14px]">
         <Interruptor activo={f.activo} onCambiar={(v) => setF({ ...f, activo: v })} etiqueta="Activo" /> Activo
       </label>
       <button type="button" className={claseBoton} disabled={pendiente} onClick={() => correr(() => guardarRepartidor({ id: r?.id, ...f }), onListo)}>
         {pendiente ? "Guardando…" : "Guardar"}
       </button>
-      <div className="sm:col-span-4">
+      <div className="sm:col-span-2">
         <Aviso error={error} />
       </div>
     </div>

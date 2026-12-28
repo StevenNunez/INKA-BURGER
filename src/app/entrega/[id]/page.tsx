@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { direccionCompleta, paraQuien } from "@/lib/despacho";
@@ -46,6 +47,9 @@ async function Contenido({ params, searchParams }: Props) {
         <p className="font-mono text-[13px] font-bold tracking-[0.18em] text-destaque uppercase">Pedido #{p.numero}</p>
         <h1 className="mt-2 font-display text-[56px] leading-[0.95]">{titulo}</h1>
         <p className="mt-3 text-[17px] text-texto-2">{texto}</p>
+        <Link href="/reparto" className="mt-6 inline-flex min-h-12 items-center font-semibold text-destaque underline underline-offset-4">
+          Ir a mis envíos
+        </Link>
       </div>
     );
   }

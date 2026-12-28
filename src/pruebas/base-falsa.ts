@@ -47,8 +47,12 @@ export function baseFalsa(tablas: Record<string, Fila[]>, claves: Record<string,
       limit: () => q,
       update: (c: Fila) => ((cambio = c), q),
       upsert: (f: Fila[], o: { onConflict: string }) => ((mezcla = { filas: f, claves: o.onConflict.split(",") }), q),
-      /** Solo la forma "no está en (…)". */
-      not: (k: string, _op: string, v: string) => {
+      /** "no está en (…)" y "no es nulo". */
+      not: (k: string, op: string, v: string | null) => {
+        if (op === "is" || v === null) {
+          filtros.push((f) => (f[k] ?? null) !== null);
+          return q;
+        }
         const fuera = v.slice(1, -1).split(",").map((x) => x.replace(/"/g, ""));
         filtros.push((f) => !fuera.includes(String(f[k])));
         return q;

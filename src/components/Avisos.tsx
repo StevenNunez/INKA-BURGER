@@ -20,7 +20,7 @@ function Compartir() {
  * (cuando a la persona le sirve), y en Mis pedidos. Dice lo que corresponde a cada teléfono.
  * `pedido` permite activarlos sin tener cuenta.
  */
-export default function Avisos({ pedidoId, token, conCuenta }: { pedidoId?: string; token?: string; conCuenta: boolean }) {
+export default function Avisos({ pedidoId, token, conCuenta, reparto = false }: { pedidoId?: string; token?: string; conCuenta: boolean; reparto?: boolean }) {
   const router = useRouter();
   const [estado, setEstado] = useState<EstadoAvisos | null>(null);
   const [instalada, setInstalada] = useState(true);
@@ -69,17 +69,17 @@ export default function Avisos({ pedidoId, token, conCuenta }: { pedidoId?: stri
     <section aria-label="Avisos en el teléfono" className="despliega mt-8 rounded-lg border-2 border-linea bg-superficie p-5">
       {estado === "activo" ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <p className="font-semibold text-exito">✓ Te avisamos en este teléfono cuando tu pedido avance.</p>
+          <p className="font-semibold text-exito">{reparto ? "✓ Los envíos nuevos suenan en este teléfono." : "✓ Te avisamos en este teléfono cuando tu pedido avance."}</p>
           <button type="button" disabled={ocupado} onClick={() => hacer(async () => (await apagarAvisos(), "apagado"))} className="min-h-11 text-[14px] text-texto-2 underline underline-offset-4 hover:text-texto">
             Apagar avisos
           </button>
         </div>
       ) : (
         <>
-          <h2 className="font-display text-[30px] leading-none">{estado === "no" ? "Lleva Inka en tu teléfono" : "¿Te avisamos cuando esté listo?"}</h2>
+          <h2 className="font-display text-[30px] leading-none">{estado === "no" ? "Lleva Inka en tu teléfono" : reparto ? "Que suene cada envío" : "¿Te avisamos cuando esté listo?"}</h2>
           {estado === "apagado" && (
             <>
-              <p className="mt-2 text-[15px] text-texto-2">Te llega una notificación cuando entra a la plancha, cuando está listo y cuando va en camino.</p>
+              <p className="mt-2 text-[15px] text-texto-2">{reparto ? "Activa los avisos: sin ellos tendrías que estar mirando esta página, y otra persona aceptaría primero." : "Te llega una notificación cuando entra a la plancha, cuando está listo y cuando va en camino."}</p>
               <button type="button" disabled={ocupado} onClick={() => hacer(() => activarAvisos(pedido))} className={`${BOTON} mt-4`}>
                 {ocupado ? "Activando…" : "Activar avisos"}
               </button>

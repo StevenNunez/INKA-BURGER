@@ -1,11 +1,15 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
 import { moverEstado } from "@/lib/estados";
 import { anotarError } from "@/lib/errores-servidor";
 import { vencerPreferencia } from "@/lib/mercadopago";
 import { adminOError, veDemo } from "@/lib/panel";
 import { confirmarPago, confirmarTransferencia, devolverPlata } from "@/lib/pedidos";
+import { avisarCuentas } from "@/lib/avisos";
+import { pesos } from "@/lib/dinero";
+import { ofrecer } from "@/lib/reparto";
 import { personalActual, supabaseDeServicioObligatorio, supabaseDeSesion } from "@/lib/supabase/servidor";
 import { ESTADOS, PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
 
@@ -118,19 +122,34 @@ export async function asignarRepartidor(pedidoId: string, repartidorId: string |
   if (!persona) return { error: SIN_SESION };
   const sb = supabaseDeServicioObligatorio();
   const demo = veDemo(persona);
-  const { data: p } = await sb.from("pedidos").select("repartidor_pagado_en, zonas_despacho(pago_repartidor)").eq("id", pedidoId).eq("es_demo", demo).maybeSingle();
+  const { data: p } = await sb.from("pedidos").select("numero, estado, repartidor_pagado_en, zonas_despacho(pago_repartidor)").eq("id", pedidoId).eq("es_demo", demo).maybeSingle();
   if (!p) return { error: "Ese pedido ya no existe." };
   if (p.repartidor_pagado_en) return { error: "Ese despacho ya se le pagó al repartidor." };
+  let cuenta: string | null = null;
   if (repartidorId) {
-    const { data: r } = await sb.from("repartidores").select("id").eq("id", repartidorId).eq("es_demo", demo).eq("activo", true).maybeSingle();
+    const { data: r } = await sb.from("repartidores").select("id, user_id").eq("id", repartidorId).eq("es_demo", demo).eq("activo", true).maybeSingle();
     if (!r) return { error: "Ese repartidor ya no está activo." };
+    cuenta = r.user_id;
   }
   const pago = (p.zonas_despacho as unknown as { pago_repartidor: number } | null)?.pago_repartidor ?? 0;
-  const { error } = await sb.from("pedidos").update({ repartidor_id: repartidorId, pago_repartidor: repartidorId ? pago : null }).eq("id", pedidoId);
+  const { error } = await sb.from("pedidos").update({ repartidor_id: repartidorId, pago_repartidor: repartidorId ? pago : null, tomado_en: repartidorId ? new Date().toISOString() : null }).eq("id", pedidoId);
   if (error) {
     await anotarError({ origen: "servidor", donde: "panel/asignar", error, usuarioId: persona.user_id });
     return { error: "No se pudo guardar. Prueba de nuevo." };
   }
+  const avisa = cuenta;
+  if (avisa && !["entregado", "cancelado"].includes(p.estado)) after(() => avisarCuentas([avisa], { titulo: `Te asignaron un envío · ganas ${pesos(pago)}`, cuerpo: `Pedido #${p.numero}. Toca para ver a dónde va.`, tag: `envio-${pedidoId}`, url: "/reparto" }));
+  revalidatePath("/panel");
+  return {};
+}
+
+/** Vuelve a ofrecer el envío a los repartidores activos: nadie lo tomó, o recién se conectó alguien. */
+export async function ofrecerEnvio(pedidoId: string): Promise<Resultado> {
+  const persona = await personalActual();
+  if (!persona) return { error: SIN_SESION };
+  const { data: p } = await supabaseDeServicioObligatorio().from("pedidos").select("id").eq("id", pedidoId).eq("es_demo", veDemo(persona)).maybeSingle();
+  if (!p) return { error: "Ese pedido ya no existe." };
+  await ofrecer(pedidoId);
   revalidatePath("/panel");
   return {};
 }

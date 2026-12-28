@@ -17,6 +17,7 @@ export default function Privacidad() {
         <li><b>Avisos en el teléfono, si los activas:</b> una dirección que entrega tu navegador, solo para notificarte de tus pedidos. Los apagas cuando quieras en Mis pedidos.</li>
         <li><b>Lo que pediste y tus notas:</b> para prepararlo y llevar las cuentas del local.</li>
         <li><b>Tu reseña, si la dejas:</b> para mejorar. La lee el equipo; no se publica.</li>
+        <li><b>Si te inscribes para repartir:</b> tu nombre, teléfono, correo, en qué repartes y los envíos que hiciste, para coordinar el reparto y pagarte. Los ve solo el equipo del local.</li>
       </ul>
       <p>También llevamos un registro de cuántas veces nos has comprado, agrupado por teléfono.</p>
       <h2>Ofertas</h2>

@@ -10,6 +10,7 @@ import { EsqueletoQueSale, PaginaSitio, Revelar } from "@/components/Transicion"
 import { clienteActual, datosDe, pedidosDe, type Cliente, type PedidoDeCuenta } from "@/lib/cuenta";
 import { pesos } from "@/lib/dinero";
 import { fechaLarga, NEGOCIO } from "@/lib/negocio";
+import { repartidorDe } from "@/lib/reparto";
 import { NOMBRE_ESTADO } from "@/lib/tipos";
 import { MisDatos, PedirDeNuevo, RecordarDatos } from "./Controles";
 
@@ -64,7 +65,7 @@ function SinCuenta() {
 }
 
 async function Cuenta({ cliente }: { cliente: Cliente }) {
-  const [pedidos, datos] = await Promise.all([pedidosDe(cliente), datosDe(cliente)]);
+  const [pedidos, datos, reparte] = await Promise.all([pedidosDe(cliente), datosDe(cliente), repartidorDe(cliente)]);
   const enCurso = pedidos.filter((p) => p.estado !== "entregado" && p.estado !== "cancelado");
   const anteriores = pedidos.filter((p) => !enCurso.includes(p));
   const entrega = pedidos.find((p) => p.entrega === "delivery");
@@ -76,6 +77,11 @@ async function Cuenta({ cliente }: { cliente: Cliente }) {
         <RecordarDatos
           datos={{ nombre: datos.nombre, telefono: datos.telefono, email: cliente.email, apodo: entrega?.apodo ?? "", direccion: entrega?.direccion ?? "", detalle: entrega?.direccion_detalle ?? "", lat: entrega?.lat ?? null, lon: entrega?.lon ?? null, confirmada: !!entrega?.lat }}
         />
+      )}
+      {reparte && reparte.estado !== "rechazado" && (
+        <Link href="/reparto" className="mt-6 flex min-h-14 items-center justify-between rounded-lg border-2 border-destaque px-5 text-[17px] font-semibold">
+          🛵 Ir a mis envíos <span aria-hidden="true">→</span>
+        </Link>
       )}
       {enCurso.length > 0 ? (
         <ul className="mt-8 space-y-4">
