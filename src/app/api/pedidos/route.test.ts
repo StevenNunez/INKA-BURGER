@@ -1,14 +1,14 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { baseFalsa } from "@/pruebas/base-falsa";
 
-const m = vi.hoisted(() => ({ base: null as unknown as ReturnType<typeof import("@/pruebas/base-falsa").baseFalsa>, preferencia: vi.fn(), carta: vi.fn(), revalidar: vi.fn() }));
+const m = vi.hoisted(() => ({ base: null as unknown as ReturnType<typeof import("@/pruebas/base-falsa").baseFalsa>, preferencia: vi.fn(), carta: vi.fn(), revalidar: vi.fn(), mp: true, persona: null as null | { email: string } }));
 vi.mock("next/cache", () => ({ revalidateTag: m.revalidar }));
 vi.mock("@/lib/carta", () => ({ leerCarta: m.carta }));
 vi.mock("@/lib/correo", () => ({ correoConfigurado: () => false, enviarCorreo: vi.fn(), sitio: () => "https://inka.test" }));
 vi.mock("@/lib/errores-servidor", () => ({ anotarError: vi.fn() }));
-vi.mock("@/lib/mercadopago", () => ({ mercadoPagoConfigurado: () => true, crearPreferencia: m.preferencia, pagosDelPedido: vi.fn() }));
+vi.mock("@/lib/mercadopago", () => ({ mercadoPagoConfigurado: () => m.mp, crearPreferencia: m.preferencia, pagosDelPedido: vi.fn() }));
 vi.mock("@/lib/cuenta", () => ({ clienteActual: async () => null }));
-vi.mock("@/lib/supabase/servidor", () => ({ supabaseDeServicioObligatorio: () => m.base.cliente }));
+vi.mock("@/lib/supabase/servidor", () => ({ supabaseDeServicioObligatorio: () => m.base.cliente, personalActual: async () => m.persona }));
 
 import { hashDe } from "@/lib/pedidos";
 import { POST } from "./route";
@@ -24,6 +24,8 @@ const pedir = (totalEsperado?: number) =>
   );
 
 beforeEach(() => {
+  m.mp = true;
+  m.persona = null;
   vi.useFakeTimers({ now: new Date("2026-12-22T23:01:00Z"), toFake: ["Date"] }); // 20:01 en Chile
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "clave-de-prueba");
   m.base = baseFalsa({ pedidos: [], pedido_items: [], recetas: [], insumos: [], combo_componentes: [] });
@@ -63,4 +65,26 @@ it("con el local en pausa no crea el pedido", async () => {
   expect(await r.json()).toMatchObject({ campo: "fecha", error: expect.stringContaining("En pausa") });
   expect(m.base.tablas.pedidos).toHaveLength(0);
   expect(m.preferencia).not.toHaveBeenCalled();
+});
+
+it("sin Mercado Pago, un visitante no puede comprar", async () => {
+  m.mp = false;
+  expect((await pedir(17980)).status).toBe(503);
+  expect(m.base.tablas.pedidos).toHaveLength(0);
+});
+
+it("sin Mercado Pago, el equipo hace una compra de prueba que no toca bodega ni cupones", async () => {
+  m.mp = false;
+  m.persona = { email: "ana@inka.cl" };
+  const r = await pedir(17980);
+  const [fila] = m.base.tablas.pedidos;
+  expect((await r.json()).pago).toMatch(new RegExp(`^/pago-de-prueba/${fila.id}\\?t=`));
+  expect(fila).toMatchObject({ mp_preference_id: "simulado", es_demo: false, insumos_descontados: true, cupon_contado: true });
+  expect(m.preferencia).not.toHaveBeenCalled();
+});
+
+it("con Mercado Pago activo, el equipo también paga de verdad", async () => {
+  m.persona = { email: "ana@inka.cl" };
+  expect((await (await pedir(17980)).json()).pago).toBe("https://mp.test/pagar");
+  expect(m.base.tablas.pedidos[0]).not.toHaveProperty("insumos_descontados");
 });

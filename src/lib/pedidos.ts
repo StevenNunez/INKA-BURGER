@@ -14,7 +14,7 @@ import { leerAjustes } from "./ajustes";
 import { abiertoAhora, revisarAgenda, textoEstado } from "./local";
 import { fechaLarga, instanteDeChile, NEGOCIO } from "./negocio";
 import { supabaseDeServicioObligatorio } from "./supabase/servidor";
-import type { EstadoPedido } from "./tipos";
+import { PAGO_SIMULADO, type EstadoPedido } from "./tipos";
 
 /* ------------------------------------------------------------------ entrada */
 
@@ -225,6 +225,7 @@ type FilaPedido = {
   estado: EstadoPedido;
   token_hash: string;
   mp_payment_id: string | null;
+  mp_preference_id: string | null;
   avisado: boolean;
   es_demo: boolean;
 };
@@ -243,7 +244,7 @@ export async function confirmarPago(pedidoId: string, pagoConocido?: PagoMP): Pr
     if (pagoConocido?.status === "approved") await anotarError({ origen: "servidor", donde: "pago/pedido-inexistente", error: new Error("Llegó un pago aprobado de un pedido que ya no está"), detalle: { pedido: pedidoId, pago: pagoConocido.id } });
     return null;
   }
-  if (!mercadoPagoConfigurado()) return pedido.estado;
+  if (!pagoConocido && !mercadoPagoConfigurado()) return pedido.estado;
   if (pedido.estado !== "pendiente_pago") {
     if (pagoConocido) await revisarPagoTardio(pedido, pagoConocido);
     return pedido.estado;
@@ -383,16 +384,19 @@ async function avisarPedidoPagado(pedidoId: string) {
     ["Para", cuando],
   ];
 
+  const prueba = p.mp_preference_id === PAGO_SIMULADO;
   try {
     await enviarCorreo({
       para: PEDIDOS_A(),
-      asunto: `Pedido pagado #${p.numero} · ${pesos(p.total)} · ${p.entrega === "delivery" ? "Delivery" : "Retiro"}`,
+      asunto: `${prueba ? "[PRUEBA] " : ""}Pedido pagado #${p.numero} · ${pesos(p.total)} · ${p.entrega === "delivery" ? "Delivery" : "Retiro"}`,
       vistaPrevia: `${p.nombre} · ${cuando}`,
       subtitulo: `Pedido #${p.numero}`,
-      titulo: "Entró un pedido pagado",
+      titulo: prueba ? "Compra de prueba" : "Entró un pedido pagado",
       resumen: [...resumen, ["Cliente", `${p.nombre} · ${p.telefono}`], ...(p.notas ? [["Notas", p.notas] as [string, string]] : [])],
       lineas,
-      mensaje: "Ya está pagado con Mercado Pago. Cámbialo de estado desde el panel a medida que avanza.",
+      mensaje: prueba
+        ? "El pago fue simulado: no entró plata y no hay que prepararlo. Sirve para recorrer el panel; al terminar, bórralo ahí mismo."
+        : "Ya está pagado con Mercado Pago. Cámbialo de estado desde el panel a medida que avanza.",
       boton: { texto: "Abrir el panel", url: `${sitio()}/panel` },
       responderA: p.email ?? undefined,
     });

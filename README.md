@@ -147,6 +147,8 @@ npm test                        # precios, ofertas, horarios y flujo de pago
 
 **Mercado Pago en pruebas:** se usa el Access Token del usuario de prueba vendedor y se paga con el usuario de prueba comprador y las tarjetas de prueba de Mercado Pago. En `localhost` Mercado Pago no puede mandar el aviso (webhook): la página del pedido revisa el pago sola al volver.
 
+**Sin Mercado Pago todavía:** con `MP_ACCESS_TOKEN` vacío, solo una persona del equipo con su sesión abierta puede comprar, con un pago simulado. El pedido recorre el camino real (panel, correos y avisos) sin tocar la bodega ni los cupones, y se borra desde el panel. Al poner la credencial, deja de existir.
+
 ---
 
 ## Estructura

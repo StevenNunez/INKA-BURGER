@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   vencer: vi.fn(),
   error: vi.fn(),
   aviso: vi.fn(),
+  admin: vi.fn(),
   demo: false,
 }));
 vi.mock("next/server", () => ({ after: (f: () => unknown) => f() }));
@@ -18,14 +19,14 @@ vi.mock("./carta", () => ({ leerCarta: vi.fn() }));
 vi.mock("./correo", () => ({ correoConfigurado: () => true, enviarCorreo: m.correo, sitio: () => "https://inka.test" }));
 vi.mock("./errores-servidor", () => ({ anotarError: m.error }));
 vi.mock("./mercadopago", () => ({ mercadoPagoConfigurado: () => true, pagosDelPedido: m.pagos, vencerPreferencia: m.vencer }));
-vi.mock("./panel", () => ({ adminOError: vi.fn(), veDemo: () => m.demo }));
+vi.mock("./panel", () => ({ adminOError: m.admin, veDemo: () => m.demo }));
 vi.mock("./supabase/servidor", () => ({
   supabaseDeServicioObligatorio: () => m.base.cliente,
   personalActual: async () => ({ user_id: "u1", rol: "admin" }),
   supabaseDeSesion: vi.fn(),
 }));
 
-import { cambiarEstado } from "@/app/panel/acciones";
+import { borrarPruebas, cambiarEstado } from "@/app/panel/acciones";
 import { confirmarPago, hashDe, limpiarSinPagar, reintentarAvisos, tokenDePedido, tokenValido } from "./pedidos";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -171,4 +172,20 @@ it("si el pago entra justo al cancelar, no devuelve el stock", async () => {
   expect(pedido().estado).toBe("pagado");
   expect(m.base.rpcs).not.toContain("devolver_insumos");
   expect(m.vencer).not.toHaveBeenCalled();
+});
+
+it("una compra de prueba avisa al local que no se prepara, y cancelarla no llama a Mercado Pago", async () => {
+  pedido().mp_preference_id = "simulado";
+  expect(await confirmarPago(ID, pago({ id: `simulado-${ID}` }))).toBe("pagado");
+  expect(asuntos()[0]).toMatch(/^\[PRUEBA\] /);
+  pedido().estado = "pendiente_pago";
+  expect(await cambiarEstado(ID, "cancelado")).toEqual({});
+  expect(m.vencer).not.toHaveBeenCalled();
+});
+
+it("borrar las pruebas deja los pedidos de verdad", async () => {
+  m.admin.mockResolvedValue({ user_id: "u1", rol: "admin", email: "ana@inka.cl" });
+  m.base.tablas.pedidos.push({ ...pedido(), id: "prueba", mp_preference_id: "simulado" });
+  expect(await borrarPruebas()).toEqual({});
+  expect(m.base.tablas.pedidos.map((p) => p.id)).toEqual([ID]);
 });

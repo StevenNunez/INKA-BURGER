@@ -4,7 +4,7 @@ import { useState, useTransition, ViewTransition } from "react";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
 import { NEGOCIO } from "@/lib/negocio";
-import { NOMBRE_ESTADO, type EstadoPedido } from "@/lib/tipos";
+import { NOMBRE_ESTADO, PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
 import { cambiarEstado } from "./acciones";
 
 export type PedidoPanel = {
@@ -23,6 +23,7 @@ export type PedidoPanel = {
   estado: EstadoPedido;
   creado_en: string;
   es_demo: boolean;
+  mp_preference_id: string | null;
   pedido_items: {
     nombre: string;
     cantidad: number;
@@ -103,6 +104,7 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
               </a>{" "}
               · pedido {hora(p.creado_en)}
               {p.es_demo ? " · demo" : ""}
+              {p.mp_preference_id === PAGO_SIMULADO && <b className="text-aviso"> · compra de prueba</b>}
             </p>
           </div>
           <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold ${COLOR[p.estado]}`}>{NOMBRE_ESTADO[p.estado]}</span>

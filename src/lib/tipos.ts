@@ -73,3 +73,6 @@ export const NOMBRE_ESTADO: Record<EstadoPedido, string> = {
   entregado: "Entregado",
   cancelado: "Cancelado",
 };
+
+/** Marca, en `mp_preference_id`, de las compras de prueba hechas sin Mercado Pago. */
+export const PAGO_SIMULADO = "simulado";

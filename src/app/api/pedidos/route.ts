@@ -5,6 +5,9 @@ import { clienteActual } from "@/lib/cuenta";
 import { anotarError } from "@/lib/errores-servidor";
 import { frenar, ipDe } from "@/lib/freno";
 import { crearPreferencia, mercadoPagoConfigurado } from "@/lib/mercadopago";
+import { quienSimula, rutaSimulada } from "@/lib/pago-simulado";
+import { veDemo } from "@/lib/panel";
+import { PAGO_SIMULADO } from "@/lib/tipos";
 import { pesos } from "@/lib/dinero";
 import { vencimientoDelPago } from "@/lib/local";
 import { armarPedido, ErrorDePedido, EsquemaPedido, hashDe, refrescarCarta, tokenDePedido, urlSeguimiento } from "@/lib/pedidos";
@@ -19,7 +22,9 @@ export async function POST(req: Request) {
   if (frenar(`pedido:${ipDe(req)}`, 8, 10 * 60_000)) {
     return NextResponse.json({ error: "Demasiados intentos seguidos. Espera unos minutos." }, { status: 429 });
   }
-  if (!mercadoPagoConfigurado()) {
+  // Sin Mercado Pago solo el equipo del local puede comprar, con un pago simulado.
+  const probador = mercadoPagoConfigurado() ? null : await quienSimula();
+  if (!mercadoPagoConfigurado() && !probador) {
     return NextResponse.json({ error: "El pago en línea todavía no está activo. Vuelve a intentarlo más tarde." }, { status: 503 });
   }
 
@@ -69,6 +74,8 @@ export async function POST(req: Request) {
         total: armado.total,
         acepta_publicidad: p.aceptaPublicidad,
         ...(cliente ? { cliente_id: cliente.id } : {}),
+        // Una compra de prueba no mueve la bodega ni gasta usos del cupón.
+        ...(probador ? { mp_preference_id: PAGO_SIMULADO, es_demo: veDemo(probador), insumos_descontados: true, cupon_contado: true } : {}),
       })
       .select("id, numero")
       .single();
@@ -79,6 +86,7 @@ export async function POST(req: Request) {
     if (errItems) throw errItems;
 
     const seguimiento = urlSeguimiento(pedido.id, token);
+    if (probador) return NextResponse.json({ pago: rutaSimulada(pedido.id, token), seguimiento, numero: pedido.numero });
     const publico = sitio().startsWith("https://");
     const preferencia = await crearPreferencia({
       pedidoId: pedido.id,

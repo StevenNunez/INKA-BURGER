@@ -8,7 +8,7 @@ import { vencerPreferencia } from "@/lib/mercadopago";
 import { adminOError, veDemo } from "@/lib/panel";
 import { confirmarPago } from "@/lib/pedidos";
 import { personalActual, supabaseDeServicioObligatorio, supabaseDeSesion } from "@/lib/supabase/servidor";
-import { ESTADOS, type EstadoPedido } from "@/lib/tipos";
+import { ESTADOS, PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
 
 /** Qué estados puede tomar un pedido desde cada uno (el pago lo marca solo Mercado Pago). */
 const SIGUIENTES: Record<EstadoPedido, EstadoPedido[]> = {
@@ -60,7 +60,7 @@ export async function cambiarEstado(pedidoId: string, nuevo: EstadoPedido): Prom
     return { error: "Este pedido cambió recién. Mira su estado nuevo antes de seguir." };
   }
   if (nuevo === "cancelado") {
-    if (p.estado === "pendiente_pago" && p.mp_preference_id) {
+    if (p.estado === "pendiente_pago" && p.mp_preference_id && p.mp_preference_id !== PAGO_SIMULADO) {
       // Si no se pudo cerrar el enlace y alguien paga igual, queda en "pagos por revisar".
       await vencerPreferencia(p.mp_preference_id).catch((e) => anotarError({ origen: "servidor", donde: "panel/cancelar/vencer-pago", error: e, usuarioId: persona.user_id }));
     }
@@ -87,6 +87,19 @@ export async function resolverPago(clave: string): Promise<{ error?: string }> {
   if (error) {
     await anotarError({ origen: "servidor", donde: "panel/resolverPago", error, usuarioId: a.user_id });
     return { error: "No se pudo guardar. Prueba de nuevo." };
+  }
+  revalidatePath("/panel");
+  return {};
+}
+
+/** Borra todas las compras con pago simulado. Nunca toca un pedido con pago de verdad. */
+export async function borrarPruebas(): Promise<{ error?: string }> {
+  const a = await adminOError();
+  if (typeof a === "string") return { error: a };
+  const { error } = await supabaseDeServicioObligatorio().from("pedidos").delete().eq("mp_preference_id", PAGO_SIMULADO).eq("es_demo", veDemo(a));
+  if (error) {
+    await anotarError({ origen: "servidor", donde: "panel/borrarPruebas", error, usuarioId: a.user_id });
+    return { error: "No se pudieron borrar. Prueba de nuevo." };
   }
   revalidatePath("/panel");
   return {};

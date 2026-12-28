@@ -69,7 +69,7 @@ export const vencerPreferencia = (id: string) =>
   });
 
 export type PagoMP = {
-  id: number;
+  id: number | string; // los simulados llevan texto: "simulado-…"
   status: "approved" | "pending" | "in_process" | "rejected" | "cancelled" | "refunded" | "charged_back" | "authorized";
   status_detail: string;
   external_reference: string | null;

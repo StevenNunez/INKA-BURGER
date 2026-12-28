@@ -10,9 +10,10 @@ import { fechaLarga, horaDeChile, inicioDelDia } from "@/lib/negocio";
 import { exigirPersonal, veDemo } from "@/lib/panel";
 import { limpiarSinPagar, reintentarAvisos } from "@/lib/pedidos";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
-import type { EstadoPedido } from "@/lib/tipos";
+import { PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
 import TarjetaPedido, { type PedidoPanel } from "../TarjetaPedido";
 import AvisoPedidos from "../AvisoPedidos";
+import BorrarPruebas from "../BorrarPruebas";
 import PagosPorRevisar, { type PagoPorRevisar } from "../PagosPorRevisar";
 import Pausa from "../Pausa";
 import Refrescar from "../Refrescar";
@@ -55,15 +56,16 @@ function Esqueleto() {
 async function cargarPedidos(demo: boolean) {
   const sb = supabaseDeServicioObligatorio();
   const inicioHoy = inicioDelDia(horaDeChile().fecha);
-  const [{ data, error }, porRevisar] = await Promise.all([
+  const [{ data, error }, porRevisar, pruebas] = await Promise.all([
    sb
     .from("pedidos")
-    .select("id, numero, nombre, telefono, email, entrega, direccion, zona_id, cuando, agendado_para, salsa_incluida, notas, total, costo_despacho, estado, creado_en, es_demo, pedido_items(nombre, cantidad, nota, tipo), salsas(nombre)")
+    .select("id, numero, nombre, telefono, email, entrega, direccion, zona_id, cuando, agendado_para, salsa_incluida, notas, total, costo_despacho, estado, creado_en, es_demo, mp_preference_id, pedido_items(nombre, cantidad, nota, tipo), salsas(nombre)")
     .eq("es_demo", demo)
     .or(`estado.in.(${EN_CURSO.join(",")}),creado_en.gte.${inicioHoy.toISOString()},agendado_para.gte.${inicioHoy.toISOString()}`)
     .order("creado_en", { ascending: false })
     .limit(200),
    sb.from("pagos_por_revisar").select("clave, mp_payment_id, motivo, monto, moneda, pedidos!inner(numero, nombre, telefono, total, es_demo)").eq("resuelto", false).eq("pedidos.es_demo", demo).order("creado_en", { ascending: false }).limit(20),
+   sb.from("pedidos").select("id", { head: true, count: "exact" }).eq("mp_preference_id", PAGO_SIMULADO).eq("es_demo", demo),
   ]);
   if (error) throw error;
   // Que falle esta lista no puede dejar al local sin ver sus pedidos.
@@ -89,7 +91,7 @@ async function cargarPedidos(demo: boolean) {
   const pagados = (lista: PedidoPanel[], columna: string) => lista.filter((p) => p.estado === "pagado").map((p) => `${p.id}:${columna}`);
   const nuevos = [...pagados(ahora, "ahora"), ...pagados(agendados, "agenda")];
 
-  return { ahora, agendados, cerrados, sinPago, vendidoHoy, pagos, nuevos };
+  return { ahora, agendados, cerrados, sinPago, vendidoHoy, pagos, nuevos, pruebas: pruebas.count ?? 0 };
 }
 
 export default function PaginaPanel() {
@@ -113,7 +115,7 @@ export default function PaginaPanel() {
 async function Panel() {
   const persona = await exigirPersonal();
 
-  const [{ ahora, agendados, cerrados, sinPago, vendidoHoy, pagos, nuevos }, ajustes] = await Promise.all([cargarPedidos(veDemo(persona)), leerAjustes()]);
+  const [{ ahora, agendados, cerrados, sinPago, vendidoHoy, pagos, nuevos, pruebas }, ajustes] = await Promise.all([cargarPedidos(veDemo(persona)), leerAjustes()]);
   const estado = textoEstado(ajustes);
   after(reintentarAvisos);
   after(limpiarSinPagar);
@@ -131,6 +133,7 @@ async function Panel() {
 
       <Pausa abierto={estado.abierto} texto={estado.texto} enPausa={!!ajustes.pausa && (!ajustes.pausa.hasta || new Date(ajustes.pausa.hasta) > new Date())} />
       <PagosPorRevisar pagos={pagos} puedeResolver={persona.rol === "admin"} />
+      {pruebas > 0 && persona.rol === "admin" && <BorrarPruebas cuantas={pruebas} />}
 
       <div className="mt-8 grid gap-10 lg:grid-cols-3">
         <Columna titulo="Para ahora" pedidos={ahora} vacio="Sin pedidos en curso. Cuando entre uno pagado aparece aquí." />
