@@ -4,17 +4,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { calcular, useCarrito } from "@/components/Carrito";
+import { calcular, useCarrito, type ExtraCarrito, type ItemCarrito } from "@/components/Carrito";
 import { CLAVE_CUPON } from "@/components/CuponDelLink";
 import { guardarDatos, leerDatos } from "@/lib/datos-guardados";
 import { distanciaAlLocal, kmTexto, tieneNumero, zonaPara } from "@/lib/despacho";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
-import { abiertoAhora, opcionesDeAgenda, textoEstado, type Ajustes } from "@/lib/local";
+import { abiertoAhora, agendaConEspacio, bloqueParaAhora, demoraTexto, extraVigente, opcionesDeAgenda, textoEstado, type Ajustes, type Ocupados } from "@/lib/local";
 import { hhmm, NEGOCIO } from "@/lib/negocio";
 import { momentoDeChile } from "@/lib/ofertas";
-import type { Carta } from "@/lib/tipos";
-import { anotarPagando, guardarUltimoPedido } from "@/lib/ultimo-pedido";
+import { AGREGADOS_POR_UNIDAD, type Carta, type MedioPago } from "@/lib/tipos";
+import { anotarPagando, guardarUltimoPedido, leerUltimaCompra } from "@/lib/ultimo-pedido";
 import Direccion from "./Direccion";
 
 
@@ -35,6 +35,7 @@ type Form = {
   salsaIncluida: string;
   notas: string;
   aceptaPublicidad: boolean;
+  medio: MedioPago;
 };
 
 type CuponAplicado = { codigo: string; descuento: number; texto: string };
@@ -82,7 +83,8 @@ function Opcion({ activa, onClick, titulo, detalle }: { activa: boolean; onClick
   );
 }
 
-export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajustes }) {
+export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta: Carta; ajustes: Ajustes; ocupados: Ocupados; conTarjeta: boolean }) {
+  const transfiere = !!ajustes.transferencia?.activa;
   const router = useRouter();
   const c = useCarrito();
   // El formulario recién se muestra con el carrito ya leído (en el navegador), así que
@@ -104,6 +106,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
       salsaIncluida: "",
       notas: "",
       aceptaPublicidad: false,
+      medio: conTarjeta ? "mercadopago" : "transferencia",
     };
     if (typeof window === "undefined") return base;
     try {
@@ -127,8 +130,19 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
     return () => clearInterval(t);
   }, []);
   // Se recalcula al cambiar de modo: así la lista de horas no queda vieja si la página estuvo abierta mucho rato.
-  const agenda = useMemo(() => (c.listo ? opcionesDeAgenda(ajustes) : []), [c.listo, f.cuando, ajustes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const agenda = useMemo(
+    () =>
+      (c.listo ? opcionesDeAgenda(ajustes) : [])
+        // Las horas con la plancha llena no se ofrecen.
+        .map((d) => ({ ...d, horas: d.horas.filter((m) => agendaConEspacio(ajustes, ocupados, d.fecha, m)) }))
+        .filter((d) => d.horas.length),
+    [c.listo, f.cuando, ajustes, ocupados], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const abierto = useMemo(() => (c.listo ? abiertoAhora(ajustes) : true), [c.listo, f.cuando, tic, ajustes]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Cuánto se atrasa uno "para ahora" por los que ya están en la plancha. Null: está llena. */
+  const cupo = useMemo(() => (c.listo ? bloqueParaAhora(ajustes, ocupados) : { atraso: 0 }), [c.listo, tic, ajustes, ocupados]); // eslint-disable-line react-hooks/exhaustive-deps
+  const demora = useMemo(() => (c.listo ? demoraTexto(ajustes, new Date(), cupo?.atraso) : ajustes.demora.delivery), [c.listo, tic, ajustes, cupo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const conDemanda = c.listo && ((cupo?.atraso ?? 0) > 0 || extraVigente(ajustes) > 0);
   // En pausa sin hora de vuelta: ni ahora ni agendado.
   const sinPedidos = c.listo && !abierto && agenda.length === 0;
 
@@ -144,7 +158,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
   const zona = f.confirmada && km !== null ? zonaPara(carta.zonas, km) : null;
   const despacho = zona?.costo ?? 0;
   const descuento = cupon ? Math.min(cupon.descuento, cuenta.subtotal) : 0;
-  const firma = JSON.stringify([c.items.map((i) => [i.productoId, i.cantidad]), c.extras, cupon?.codigo, zona?.id]);
+  const firma = JSON.stringify([c.items.map((i) => [i.productoId, i.cantidad, i.agregados]), c.extras, cupon?.codigo, zona?.id]);
   const total = totalServidor?.firma === firma ? totalServidor.total : cuenta.subtotal - descuento + despacho;
 
   async function revisarCupon(cod: string, subtotal: number) {
@@ -201,8 +215,9 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
     else if (!zona) e.direccion = `Todavía no llegamos a esa dirección: queda a ${kmTexto(km)} del local.`;
     if (f.cuando === "agendado" && (!f.fecha || f.minutos === "")) e.fecha = "Elige el día y la hora.";
     if (f.cuando === "ahora" && !abierto) e.fecha = `${textoEstado(ajustes).texto}.`;
+    if (f.cuando === "ahora" && abierto && !cupo) e.fecha = "Estamos a tope en este momento. Agenda tu pedido para un poco más tarde.";
     if (!f.salsaIncluida) e.salsaIncluida = "Elige tu salsa de regalo.";
-    if (cuenta.agotados.length) e.general = `${cuenta.agotados.map((l) => l.producto.nombre).join(" y ")} se agotó por hoy. Quítalo para seguir.`;
+    if (cuenta.agotados.length) e.general = `${cuenta.agotados.join(" y ")} se agotó por hoy. Quítalo para seguir.`;
     setErrores(e);
     const primero = Object.keys(e)[0];
     if (primero) document.querySelector<HTMLElement>(`[name="${primero}"]`)?.focus();
@@ -232,10 +247,11 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
           minutos: f.cuando === "agendado" ? Number(f.minutos) : undefined,
           salsaIncluida: f.salsaIncluida,
           notas: f.notas.trim() || undefined,
-          items: c.items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, nota: i.nota?.trim() || undefined })),
+          items: c.items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad, nota: i.nota?.trim() || undefined, agregados: i.agregados?.filter((a) => a.cantidad > 0 && carta.agregados.some((g) => g.id === a.id)) })),
           extras: c.extras,
           cupon: cupon?.codigo,
           aceptaPublicidad: f.aceptaPublicidad,
+          medio: f.medio,
           totalEsperado: total,
         }),
       });
@@ -271,6 +287,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
         <Link href="/#burgers" transitionTypes={["nav-back"]} className="boton-duro mt-6 inline-flex h-12 items-center border-2 border-tinta bg-corona px-6 font-display text-[24px] tracking-[0.05em] text-carbon">
           Ver la carta
         </Link>
+        <Repetir />
       </div>
     );
   }
@@ -302,6 +319,29 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
                       {l.oferta}
                       {l.gratis ? ` · ${l.gratis} de regalo` : ""}
                     </p>
+                  )}
+                  {l.producto.categoria !== "combo" && carta.agregados.length > 0 && (
+                    <details className="mt-2" open={l.agregados.length > 0}>
+                      <summary className="flex min-h-10 cursor-pointer items-center text-[15px] font-semibold text-destaque">+ Agrégale algo</summary>
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {carta.agregados.map((g) => {
+                          const n = l.agregados.find((a) => a.id === g.id)?.cantidad ?? 0;
+                          return (
+                            <div key={g.id} className={`flex items-center gap-1 rounded-full border px-1 ${n ? "border-destaque" : "border-linea"}`}>
+                              <button type="button" onClick={() => c.ponerAgregado(l.productoId, g.id, n - 1)} disabled={!n} className="h-9 w-8 disabled:opacity-30" aria-label={`Quitar ${g.nombre}`}>
+                                −
+                              </button>
+                              <span className="text-[14px]">
+                                {g.nombre} {n ? <b className="text-destaque">×{n}</b> : <span className="text-texto-2">{g.agotado ? "agotado" : pesos(g.precio)}</span>}
+                              </span>
+                              <button type="button" onClick={() => c.ponerAgregado(l.productoId, g.id, n + 1)} disabled={g.agotado || n >= l.cantidad * AGREGADOS_POR_UNIDAD} className="h-9 w-8 disabled:opacity-30" aria-label={`Sumar ${g.nombre}`}>
+                                +
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
                   )}
                   {l.producto.agotado && <p className="mt-1 text-[14px] font-semibold text-aviso">Se agotó por hoy: quítalo para poder pagar.</p>}
                   <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -378,7 +418,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
         </Bloque>
 
         <Bloque n={3} titulo="¿Dónde te lo llevamos?">
-          <p className="text-[15px] text-texto-2">Trabajamos solo con delivery. Llega en {ajustes.demora.delivery} min.</p>
+          <p className="text-[15px] text-texto-2">Trabajamos solo con delivery. Llega en {demora} min.{conDemanda && <span className="font-semibold text-aviso"> Hay harta demanda en este momento.</span>}</p>
           <Direccion
             valor={f}
             onCambiar={(v) => {
@@ -397,7 +437,7 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
               activa={f.cuando === "ahora"}
               onClick={() => abierto && pon("cuando", "ahora")}
               titulo="Lo antes posible"
-              detalle={abierto ? "Entra directo a la plancha" : textoEstado(ajustes).texto}
+              detalle={abierto ? (cupo ? `En ${demora} min` : "A tope por ahora: agenda para más tarde") : textoEstado(ajustes).texto}
             />
             <Opcion activa={f.cuando === "agendado"} onClick={() => pon("cuando", "agendado")} titulo="Agendar" detalle={`Hasta ${NEGOCIO.agendaMaximoDias} días adelante`} />
           </div>
@@ -499,6 +539,16 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
                 <span className="font-semibold">{pesos(l.monto)}</span>
               </li>
             ))}
+            {cuenta.lineas.flatMap((l) =>
+              l.agregados.map((a) => (
+                <li key={`${l.productoId}-${a.id}`} className="flex justify-between gap-3">
+                  <span>
+                    + {a.cantidad} × {a.nombre} <span className="text-tinta/70">en {l.producto.nombre}</span>
+                  </span>
+                  <span className="font-semibold">{pesos(a.monto)}</span>
+                </li>
+              )),
+            )}
             {cuenta.extras.map((x) => (
               <li key={x.salsaId} className="flex justify-between gap-3">
                 <span>
@@ -567,6 +617,26 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
           </form>
           {errores.cupon && <p className="mt-2 text-[13px] font-semibold text-tomate">{errores.cupon}</p>}
 
+          {transfiere && conTarjeta && (
+            <fieldset className="mt-4">
+              <legend className="text-[14px] font-semibold">¿Cómo quieres pagar?</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["mercadopago", "Tarjeta"],
+                    ["transferencia", "Transferencia"],
+                  ] as const
+                ).map(([medio, nombre]) => (
+                  <label key={medio} className={`flex h-12 cursor-pointer items-center justify-center rounded-md border-2 text-[15px] font-semibold has-focus-visible:outline-2 ${f.medio === medio ? "border-tinta bg-corona/40" : "border-tinta/25"}`}>
+                    <input type="radio" name="medio" className="sr-only" checked={f.medio === medio} onChange={() => pon("medio", medio)} />
+                    {nombre}
+                  </label>
+                ))}
+              </div>
+              {errores.medio && <p className="mt-2 text-[13px] font-semibold text-tomate">{errores.medio}</p>}
+            </fieldset>
+          )}
+
           {errores.general && <p className="mt-4 rounded-md bg-tomate px-3 py-2 text-[14px] font-semibold text-white">{errores.general}</p>}
 
           <button
@@ -575,9 +645,11 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
             disabled={enviando || sinPedidos || cuenta.agotados.length > 0}
             className="boton-duro mt-5 flex h-14 w-full items-center justify-center gap-2 border-2 border-tinta bg-corona font-display text-[26px] tracking-[0.05em] text-carbon"
           >
-            {sinPedidos ? "En pausa por ahora" : enviando ? "Abriendo Mercado Pago…" : `Pagar ${pesos(total)}`}
+            {sinPedidos ? "En pausa por ahora" : enviando ? (f.medio === "transferencia" ? "Creando tu pedido…" : "Abriendo Mercado Pago…") : f.medio === "transferencia" ? `Transferir ${pesos(total)}` : `Pagar ${pesos(total)}`}
           </button>
-          <p className="mt-3 text-center text-[13px] text-tinta/75">Pagas en Mercado Pago, con tarjeta o saldo. Vuelves aquí para seguir tu pedido.</p>
+          <p className="mt-3 text-center text-[13px] text-tinta/75">
+            {f.medio === "transferencia" ? "Te mostramos los datos de la cuenta. Tu pedido entra a la plancha cuando confirmamos la transferencia." : "Pagas en Mercado Pago, con tarjeta o saldo. Vuelves aquí para seguir tu pedido."}
+          </p>
           <p className="mt-2 text-center text-[13px] text-tinta/75">
             Al pagar aceptas los <Link href="/terminos" target="_blank" className="underline underline-offset-2">términos</Link> y la <Link href="/privacidad" target="_blank" className="underline underline-offset-2">política de privacidad</Link>.
           </p>
@@ -585,6 +657,18 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
       </aside>
       <BarraPago total={total} unidades={cuenta.lineas.reduce((n, l) => n + l.cantidad, 0)} />
     </div>
+  );
+}
+
+/** Lo mismo de la última compra en este teléfono. Precios, ofertas y agotados son los de hoy. */
+function Repetir() {
+  const { reponer } = useCarrito();
+  const [compra] = useState(() => leerUltimaCompra<{ items: ItemCarrito[]; extras: ExtraCarrito[] }>());
+  if (!compra) return null;
+  return (
+    <button type="button" onClick={() => reponer(compra)} className="mt-3 flex min-h-12 items-center rounded-md border-2 border-linea px-5 text-[16px] font-semibold hover:border-destaque">
+      Repetir mi último pedido
+    </button>
   );
 }
 

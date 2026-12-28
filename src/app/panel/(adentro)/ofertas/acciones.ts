@@ -151,6 +151,7 @@ const EsquemaCupon = z
     desde: fecha,
     hasta: fecha,
     usos_max: z.number().int().positive().nullable(),
+    por_cliente: z.number().int().positive().max(1000).nullable(),
     nuevo: z.boolean(),
   })
   .superRefine((c, ctx) => {

@@ -16,14 +16,15 @@ export default function Privacidad() {
         <li><b>Tu cuenta, si creas una:</b> tu correo, nombre y teléfono, para mostrarte tus pedidos. No usa clave: entras con un código.</li>
         <li><b>Avisos en el teléfono, si los activas:</b> una dirección que entrega tu navegador, solo para notificarte de tus pedidos. Los apagas cuando quieras en Mis pedidos.</li>
         <li><b>Lo que pediste y tus notas:</b> para prepararlo y llevar las cuentas del local.</li>
+        <li><b>Tu reseña, si la dejas:</b> para mejorar. La lee el equipo; no se publica.</li>
       </ul>
       <p>También llevamos un registro de cuántas veces nos has comprado, agrupado por teléfono.</p>
       <h2>Ofertas</h2>
-      <p>Solo te escribimos con ofertas si marcas esa casilla al pedir. Es opcional y puedes pedirnos que te saquemos cuando quieras.</p>
+      <p>Solo te escribimos con ofertas si marcas esa casilla al pedir. Es opcional y puedes pedirnos que te saquemos cuando quieras; cada correo de ofertas trae un enlace para dejar de recibirlos.</p>
       <h2>Tu tarjeta</h2>
-      <p>Pagas en Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta: solo recibimos la confirmación del pago, su monto y su número.</p>
+      <p>Con tarjeta, pagas en Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta: solo recibimos la confirmación del pago, su monto y su número.</p>
       <h2>Con quién se comparten</h2>
-      <p>No vendemos tus datos. Los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo), OpenStreetMap y Photon (mapa y búsqueda de la dirección, sin tu nombre ni tu teléfono) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
+      <p>No vendemos tus datos. Quien reparte ve tu nombre, dirección, teléfono y notas mientras lleva tu pedido; al entregarlo, deja de verlos en su enlace. También los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo), OpenStreetMap y Photon (mapa y búsqueda de la dirección, sin tu nombre ni tu teléfono) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
       <h2>Cuánto los guardamos</h2>
       <p>Los pedidos que nunca se pagaron se borran a los pocos días. Los pagados quedan como registro de ventas del local.</p>
       <h2>Lo que queda en tu teléfono o computador</h2>

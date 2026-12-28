@@ -61,7 +61,10 @@ export type Oferta = {
   foto?: string | null;
 };
 
-export type Carta = { productos: Producto[]; salsas: Salsa[]; zonas: Zona[]; ofertas: Oferta[]; ofertasVigentes?: string[]; ofertasMasTarde?: string[]; ofertasTerminadas?: string[] };
+/** Lo que se le suma a una burger o sándwich, pagado: doble carne, tocino… */
+export type Agregado = { id: string; nombre: string; precio: number; orden: number; agotado: boolean };
+
+export type Carta = { productos: Producto[]; salsas: Salsa[]; agregados: Agregado[]; zonas: Zona[]; ofertas: Oferta[]; ofertasVigentes?: string[]; ofertasMasTarde?: string[]; ofertasTerminadas?: string[] };
 
 export const ESTADOS = ["pendiente_pago", "pagado", "en_preparacion", "listo", "en_camino", "entregado", "cancelado"] as const;
 export type EstadoPedido = (typeof ESTADOS)[number];
@@ -75,6 +78,10 @@ export const NOMBRE_ESTADO: Record<EstadoPedido, string> = {
   entregado: "Entregado",
   cancelado: "Cancelado",
 };
+
+export type MedioPago = "mercadopago" | "transferencia";
+/** Cada unidad admite hasta tantos agregados del mismo tipo. */
+export const AGREGADOS_POR_UNIDAD = 2;
 
 /** Marca, en `mp_preference_id`, de las compras de prueba hechas sin Mercado Pago. */
 export const PAGO_SIMULADO = "simulado";

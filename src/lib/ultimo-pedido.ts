@@ -57,6 +57,26 @@ export function tomarCarritoPagado(ruta: string) {
   }
 }
 
+const COMPRA = "inka:ultima-compra";
+
+/** Lo que llevaba el carrito de la última compra pagada, para repetirla con un toque y sin cuenta. */
+export function recordarCompra(compra: { items: unknown[]; extras: unknown[] }) {
+  try {
+    if (compra.items.length) localStorage.setItem(COMPRA, JSON.stringify(compra));
+  } catch {
+    // Sin localStorage no se ofrece repetir.
+  }
+}
+
+export function leerUltimaCompra<T extends { items: unknown[]; extras: unknown[] }>(): T | null {
+  try {
+    const x = JSON.parse(localStorage.getItem(COMPRA) ?? "null") as T | null;
+    return Array.isArray(x?.items) && x.items.length ? { ...x, extras: x.extras ?? [] } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function leerUltimoPedido(): string | null {
   try {
     const x = JSON.parse(localStorage.getItem(CLAVE) ?? "null") as { ruta?: unknown; en?: unknown } | null;

@@ -10,8 +10,9 @@ export function baseFalsa(tablas: Record<string, Fila[]>, claves: Record<string,
   function consulta(tabla: string) {
     const filtros: ((f: Fila) => boolean)[] = [];
     let cambio: Fila | null = null;
-    let nueva: Fila | null = null;
+    let nuevas: Fila[] | null = null;
     let borrar = false;
+    let tramo: [number, number] | null = null;
     let mezcla: { filas: Fila[]; claves: string[] } | null = null;
 
     const correr = (): Respuesta => {
@@ -24,17 +25,17 @@ export function baseFalsa(tablas: Record<string, Fila[]>, claves: Record<string,
         }
         return { data: null, error: null };
       }
-      if (nueva) {
+      if (nuevas) {
         const clave = claves[tabla];
-        if (clave && filas.some((f) => f[clave] === nueva![clave])) return { data: null, error: { code: "23505", message: "repetido" } };
-        filas.push(nueva);
-        return { data: [nueva], error: null };
+        if (clave && nuevas.some((n) => filas.some((f) => f[clave] === n[clave]))) return { data: null, error: { code: "23505", message: "repetido" } };
+        filas.push(...nuevas);
+        return { data: nuevas, error: null };
       }
       if (cambio) ganchos.antesDeActualizar?.(tabla);
       const elegidas = filas.filter((f) => filtros.every((x) => x(f)));
       if (borrar) tablas[tabla] = filas.filter((f) => !elegidas.includes(f));
       if (cambio) for (const f of elegidas) Object.assign(f, cambio);
-      return { data: elegidas.map((f) => ({ ...f })), error: null };
+      return { data: (tramo ? elegidas.slice(tramo[0], tramo[1] + 1) : elegidas).map((f) => ({ ...f })), error: null };
     };
     const una = async () => {
       const r = correr();
@@ -53,9 +54,12 @@ export function baseFalsa(tablas: Record<string, Fila[]>, claves: Record<string,
         return q;
       },
       delete: () => ((borrar = true), q),
-      insert: (f: Fila) => ((nueva = { ...porDefecto[tabla], ...f }), q),
+      insert: (f: Fila | Fila[]) => ((nuevas = [f].flat().map((x) => ({ ...porDefecto[tabla], ...x }))), q),
       eq: (k: string, v: unknown) => (filtros.push((f) => f[k] === v), q),
       in: (k: string, v: unknown[]) => (filtros.push((f) => v.includes(f[k])), q),
+      is: (k: string, v: null) => (filtros.push((f) => (f[k] ?? null) === v), q),
+      gte: (k: string, v: string) => (filtros.push((f) => String(f[k] ?? "") >= v), q),
+      range: (a: number, b: number) => ((tramo = [a, b]), q),
       lt: (k: string, v: string) => (filtros.push((f) => String(f[k]) < v), q),
       maybeSingle: una,
       single: una,

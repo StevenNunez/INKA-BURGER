@@ -19,6 +19,9 @@ export async function leerAjustes(): Promise<Ajustes> {
     razonSocial: f.razon_social,
     rut: f.rut,
     demora: { retiro: f.demora_retiro, delivery: f.demora_delivery },
+    tope: f.tope_pedidos ?? null,
+    extra: f.demora_extra ?? null,
+    transferencia: f.transferencia ?? null,
   };
 }
 

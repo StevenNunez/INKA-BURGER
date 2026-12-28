@@ -1,12 +1,11 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
-import { after } from "next/server";
-import { avisarCambio } from "@/lib/avisos";
+import { moverEstado } from "@/lib/estados";
 import { anotarError } from "@/lib/errores-servidor";
 import { vencerPreferencia } from "@/lib/mercadopago";
 import { adminOError, veDemo } from "@/lib/panel";
-import { confirmarPago } from "@/lib/pedidos";
+import { confirmarPago, confirmarTransferencia, devolverPlata } from "@/lib/pedidos";
 import { personalActual, supabaseDeServicioObligatorio, supabaseDeSesion } from "@/lib/supabase/servidor";
 import { ESTADOS, PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
 
@@ -21,7 +20,7 @@ const SIGUIENTES: Record<EstadoPedido, EstadoPedido[]> = {
   cancelado: [],
 };
 
-export async function cambiarEstado(pedidoId: string, nuevo: EstadoPedido): Promise<{ error?: string }> {
+export async function cambiarEstado(pedidoId: string, nuevo: EstadoPedido): Promise<{ error?: string; aviso?: string }> {
   const persona = await personalActual();
   if (!persona) return { error: "Tu sesión expiró. Vuelve a entrar." };
   if (!ESTADOS.includes(nuevo)) return { error: "Estado no válido." };
@@ -43,22 +42,13 @@ export async function cambiarEstado(pedidoId: string, nuevo: EstadoPedido): Prom
     }
   }
 
-  const { data: movido, error } = await sb
-    .from("pedidos")
-    .update({ estado: nuevo, actualizado: new Date().toISOString() })
-    .eq("id", pedidoId)
-    .eq("estado", p.estado)
-    .select("id")
-    .maybeSingle();
-  if (error) {
-    await anotarError({ origen: "servidor", donde: "panel/cambiarEstado", error, usuarioId: persona.user_id });
-    return { error: "No se pudo guardar. Prueba de nuevo." };
-  }
-  if (!movido) {
-    // Cambió entre que se leyó y se guardó (entró el pago, u otra persona lo movió): no se toca nada más.
+  const r = await moverEstado(pedidoId, p.estado as EstadoPedido, nuevo);
+  if (r === "error") return { error: "No se pudo guardar. Prueba de nuevo." };
+  if (r === "cambio") {
     revalidatePath("/panel");
     return { error: "Este pedido cambió recién. Mira su estado nuevo antes de seguir." };
   }
+  let aviso: string | undefined;
   if (nuevo === "cancelado") {
     if (p.estado === "pendiente_pago" && p.mp_preference_id && p.mp_preference_id !== PAGO_SIMULADO) {
       // Si no se pudo cerrar el enlace y alguien paga igual, queda en "pagos por revisar".
@@ -67,9 +57,80 @@ export async function cambiarEstado(pedidoId: string, nuevo: EstadoPedido): Prom
     const { error: e2 } = await sb.rpc("devolver_insumos", { p_pedido: pedidoId });
     if (e2) await anotarError({ origen: "servidor", donde: "panel/devolverInsumos", error: e2, usuarioId: persona.user_id });
     updateTag("carta");
+    if (p.estado !== "pendiente_pago") {
+      const plata = await devolverPlata(pedidoId);
+      if (plata === "devuelto") aviso = "Pedido cancelado. Mercado Pago ya está devolviendo la plata.";
+      if (plata === "a-mano") aviso = "Pedido cancelado. Falta devolver la plata a mano: quedó arriba, en pagos por revisar.";
+    }
   }
-  // Después de responder: el panel no espera a los avisos. Uno que nunca se pagó se cancela en silencio.
-  if (p.estado !== "pendiente_pago") after(() => avisarCambio(pedidoId, nuevo));
+  revalidatePath("/panel");
+  return { aviso };
+}
+
+type Resultado = { error?: string };
+const SIN_SESION = "Tu sesión expiró. Vuelve a entrar.";
+
+/** La plata de una transferencia ya está en la cuenta: el pedido queda pagado y entra a la plancha. */
+export async function confirmarLlegada(pedidoId: string): Promise<Resultado> {
+  const persona = await personalActual();
+  if (!persona) return { error: SIN_SESION };
+  const { data: p } = await supabaseDeServicioObligatorio().from("pedidos").select("total, estado").eq("id", pedidoId).eq("es_demo", veDemo(persona)).eq("medio_pago", "transferencia").maybeSingle();
+  if (!p) return { error: "Ese pedido ya no existe." };
+  if (p.estado !== "pendiente_pago") return { error: "Ese pedido ya no espera pago. Recarga el panel." };
+  await confirmarTransferencia(pedidoId, p.total);
+  revalidatePath("/panel");
+  return {};
+}
+
+/**
+ * Una estación pide imprimir: solo una lo consigue, aunque haya dos computadores con el panel abierto.
+ * Si la hoja no alcanzó a cargar, lo suelta para volver a intentar.
+ */
+export async function tomarImpresion(pedidoId: string, soltar = false): Promise<{ mio: boolean }> {
+  const persona = await personalActual();
+  if (!persona) return { mio: false };
+  const q = supabaseDeServicioObligatorio()
+    .from("pedidos")
+    .update({ impreso_en: soltar ? null : new Date().toISOString() })
+    .eq("id", pedidoId)
+    .eq("es_demo", veDemo(persona));
+  const { data, error } = await (soltar ? q : q.is("impreso_en", null)).select("id").maybeSingle();
+  if (error) await anotarError({ origen: "servidor", donde: "panel/imprimir", error, usuarioId: persona.user_id });
+  return { mio: !!data };
+}
+
+export async function ponerBolsas(pedidoId: string, bolsas: number): Promise<Resultado> {
+  const persona = await personalActual();
+  if (!persona) return { error: SIN_SESION };
+  if (!Number.isInteger(bolsas) || bolsas < 1 || bolsas > 9) return { error: "De 1 a 9 bolsas." };
+  const { error } = await supabaseDeServicioObligatorio().from("pedidos").update({ bolsas }).eq("id", pedidoId).eq("es_demo", veDemo(persona));
+  if (error) {
+    await anotarError({ origen: "servidor", donde: "panel/bolsas", error, usuarioId: persona.user_id });
+    return { error: "No se pudo guardar. Prueba de nuevo." };
+  }
+  revalidatePath("/panel");
+  return {};
+}
+
+/** Quién lo lleva. Lo que se le paga queda fijo aquí: si después cambia la tarifa, lo ya repartido no se mueve. */
+export async function asignarRepartidor(pedidoId: string, repartidorId: string | null): Promise<Resultado> {
+  const persona = await personalActual();
+  if (!persona) return { error: SIN_SESION };
+  const sb = supabaseDeServicioObligatorio();
+  const demo = veDemo(persona);
+  const { data: p } = await sb.from("pedidos").select("repartidor_pagado_en, zonas_despacho(pago_repartidor)").eq("id", pedidoId).eq("es_demo", demo).maybeSingle();
+  if (!p) return { error: "Ese pedido ya no existe." };
+  if (p.repartidor_pagado_en) return { error: "Ese despacho ya se le pagó al repartidor." };
+  if (repartidorId) {
+    const { data: r } = await sb.from("repartidores").select("id").eq("id", repartidorId).eq("es_demo", demo).eq("activo", true).maybeSingle();
+    if (!r) return { error: "Ese repartidor ya no está activo." };
+  }
+  const pago = (p.zonas_despacho as unknown as { pago_repartidor: number } | null)?.pago_repartidor ?? 0;
+  const { error } = await sb.from("pedidos").update({ repartidor_id: repartidorId, pago_repartidor: repartidorId ? pago : null }).eq("id", pedidoId);
+  if (error) {
+    await anotarError({ origen: "servidor", donde: "panel/asignar", error, usuarioId: persona.user_id });
+    return { error: "No se pudo guardar. Prueba de nuevo." };
+  }
   revalidatePath("/panel");
   return {};
 }

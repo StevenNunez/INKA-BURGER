@@ -58,9 +58,9 @@ export async function estadoAvisos(): Promise<EstadoAvisos> {
   return Notification.permission === "granted" && (await suscripcion()) ? "activo" : "apagado";
 }
 
-async function anotar(s: PushSubscription, pedido?: PedidoSeguido) {
+async function anotar(s: PushSubscription, pedido?: PedidoSeguido, equipo?: boolean) {
   const { endpoint, keys } = s.toJSON();
-  const r = await fetch("/api/avisos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint, keys, pedido }) });
+  const r = await fetch("/api/avisos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint, keys, pedido, equipo }) });
   if (!r.ok) throw new Error("No pudimos activar los avisos. Prueba de nuevo en un momento.");
 }
 
@@ -73,13 +73,13 @@ export async function ponerAlDia(pedido?: PedidoSeguido) {
 const aBytes = (base64url: string) => Uint8Array.from(atob(base64url.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** Hay que llamarla desde un toque: los navegadores no dejan pedir el permiso de otra forma. */
-export async function activarAvisos(pedido?: PedidoSeguido): Promise<EstadoAvisos> {
+export async function activarAvisos(pedido?: PedidoSeguido, equipo?: boolean): Promise<EstadoAvisos> {
   const permiso = await Notification.requestPermission();
   if (permiso !== "granted") return permiso === "denied" ? "bloqueado" : "apagado";
   await navigator.serviceWorker.register("/sw.js", { scope: "/" });
   const reg = await navigator.serviceWorker.ready;
   const s = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aBytes(LLAVE) }));
-  await anotar(s, pedido);
+  await anotar(s, pedido, equipo);
   return "activo";
 }
 

@@ -68,6 +68,10 @@ export const vencerPreferencia = (id: string) =>
     body: JSON.stringify({ expires: true, expiration_date_to: new Date().toISOString() }),
   });
 
+/** Devuelve el pago completo. La misma llave en cada intento: tocar dos veces no devuelve dos veces. */
+export const devolverPago = (id: string) =>
+  llamar<{ id: number; status: string }>(`/v1/payments/${encodeURIComponent(id)}/refunds`, { method: "POST", headers: { "X-Idempotency-Key": `devolucion-${id}` }, body: "{}" });
+
 export type PagoMP = {
   id: number | string; // los simulados llevan texto: "simulado-…"
   status: "approved" | "pending" | "in_process" | "rejected" | "cancelled" | "refunded" | "charged_back" | "authorized";

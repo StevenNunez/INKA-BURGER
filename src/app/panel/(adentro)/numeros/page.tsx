@@ -67,11 +67,12 @@ type PedidoNum = {
   subtotal: number;
   descuento: number;
   costo_despacho: number;
+  pago_repartidor: number | null;
   creado_en: string;
   salsa_incluida: string;
   es_demo: boolean;
   pagos_por_revisar: { motivo: string }[];
-  pedido_items: { tipo: "producto" | "salsa_extra"; ref_id: string; nombre: string; cantidad: number; precio_unit: number }[];
+  pedido_items: { tipo: "producto" | "salsa_extra" | "agregado"; ref_id: string; nombre: string; cantidad: number; precio_unit: number }[];
 };
 
 async function Contenido({ searchParams }: Props) {
@@ -89,7 +90,7 @@ async function Contenido({ searchParams }: Props) {
     todas((a, b) =>
      sb
       .from("pedidos")
-      .select("total, subtotal, descuento, costo_despacho, creado_en, salsa_incluida, es_demo, pagos_por_revisar(motivo), pedido_items(tipo, ref_id, nombre, cantidad, precio_unit)")
+      .select("total, subtotal, descuento, costo_despacho, pago_repartidor, creado_en, salsa_incluida, es_demo, pagos_por_revisar(motivo), pedido_items(tipo, ref_id, nombre, cantidad, precio_unit)")
       .eq("es_demo", demo)
       .not("estado", "in", "(pendiente_pago,cancelado)")
       .gte("creado_en", desde)
@@ -128,6 +129,7 @@ async function Contenido({ searchParams }: Props) {
   let ventas = 0,
     despacho = 0,
     descuentos = 0,
+    repartidores = 0,
     costoInsumos = 0,
     sinCosto = 0;
   const porProducto = new Map<string, { nombre: string; unidades: number; vendido: number; costo: number }>();
@@ -135,12 +137,13 @@ async function Contenido({ searchParams }: Props) {
   for (const p of pedidos) {
     ventas += p.total;
     despacho += p.costo_despacho;
+    repartidores += p.pago_repartidor ?? 0;
     descuentos += p.descuento;
     costoInsumos += costoDe("salsa", p.salsa_incluida);
     const dia = horaDeChile(new Date(p.creado_en)).fecha;
     porDia.set(dia, (porDia.get(dia) ?? 0) + p.total);
     for (const it of p.pedido_items) {
-      const tipo = it.tipo === "producto" ? "producto" : "salsa";
+      const tipo = it.tipo === "salsa_extra" ? "salsa" : it.tipo;
       const costo = costoDe(tipo, it.ref_id) * it.cantidad;
       costoInsumos += costo;
       if (!tieneReceta(tipo, it.ref_id)) sinCosto += it.cantidad;
@@ -197,7 +200,7 @@ async function Contenido({ searchParams }: Props) {
         <Cifra etiqueta="Ventas" valor={pesos(ventas)} detalle={`${pedidos.length} pedidos · ticket ${pesos(ticket)}`} />
         <Cifra etiqueta="Costo de insumos" valor={pesos(Math.round(costoInsumos))} detalle={sinCosto ? `${sinCosto} unidades sin receta no suman costo` : "Según recetas"} tono={sinCosto ? "alerta" : "normal"} />
         <Cifra etiqueta="Margen bruto" valor={pesos(Math.round(margenBruto))} detalle={`${Math.round(pctMargen)}% de lo vendido en comida`} tono={pctMargen >= 60 ? "bueno" : pctMargen < 40 ? "alerta" : "normal"} />
-        <Cifra etiqueta="Descuentos y despacho" valor={pesos(descuentos)} detalle={`Descontado con cupones · ${pesos(despacho)} cobrado en despacho`} />
+        <Cifra etiqueta="Descuentos y despacho" valor={pesos(descuentos)} detalle={`Descontado con cupones · despacho: ${pesos(despacho)} cobrado y ${pesos(repartidores)} para repartidores`} />
       </div>
 
       {periodo !== "hoy" && (

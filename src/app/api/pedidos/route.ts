@@ -12,8 +12,7 @@ import { PAGO_SIMULADO } from "@/lib/tipos";
 import { pesos } from "@/lib/dinero";
 import { vencimientoDelPago } from "@/lib/local";
 import { armarPedido, ErrorDePedido, EsquemaPedido, hashDe, refrescarCarta, tokenDePedido, urlSeguimiento } from "@/lib/pedidos";
-import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
-
+import { personalActual, supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 
 /**
  * Crea un pedido y su pago en Mercado Pago. Devuelve la URL de pago.
@@ -23,13 +22,14 @@ export async function POST(req: Request) {
   if (frenar(`pedido:${ipDe(req)}`, 8, 10 * 60_000)) {
     return NextResponse.json({ error: "Demasiados intentos seguidos. Espera unos minutos." }, { status: 429 });
   }
+  const json = await req.json().catch(() => null);
+  const porTransferencia = json?.medio === "transferencia";
   // Sin Mercado Pago solo el equipo del local puede comprar, con un pago simulado.
-  const probador = mercadoPagoConfigurado() ? null : await quienSimula();
-  if (!mercadoPagoConfigurado() && !probador) {
+  const probador = mercadoPagoConfigurado() || porTransferencia ? null : await quienSimula();
+  if (!mercadoPagoConfigurado() && !probador && !porTransferencia) {
     return NextResponse.json({ error: "El pago en línea todavía no está activo. Vuelve a intentarlo más tarde." }, { status: 503 });
   }
 
-  const json = await req.json().catch(() => null);
   const leido = EsquemaPedido.safeParse(json);
   if (!leido.success) {
     const primero = leido.error.issues[0];
@@ -40,7 +40,11 @@ export async function POST(req: Request) {
   const sb = supabaseDeServicioObligatorio();
   let pedidoId: string | null = null;
   try {
-    const armado = await armarPedido(p);
+    // Quien prueba con una cuenta demo compra dentro de la demo, también por transferencia.
+    const persona = probador ?? (porTransferencia ? await personalActual() : null);
+    const demo = !!persona && veDemo(persona);
+    const armado = await armarPedido(p, demo);
+    if (porTransferencia && !armado.ajustes.transferencia?.activa) throw new ErrorDePedido("Por ahora no estamos recibiendo transferencias. Elige otra forma de pago.", "medio");
     // Cambió un precio o terminó una promo con la página abierta: nadie paga un total que no vio.
     if (p.totalEsperado !== undefined && p.totalEsperado !== armado.total) {
       refrescarCarta();
@@ -73,6 +77,9 @@ export async function POST(req: Request) {
         direccion_por_revisar: calza === false,
         cuando: p.cuando,
         agendado_para: armado.agendadoPara?.toISOString() ?? null,
+        bloque: armado.bloque,
+        medio_pago: p.medio,
+        es_demo: demo,
         salsa_incluida: p.salsaIncluida,
         notas: p.notas || null,
         subtotal: armado.subtotal,
@@ -82,18 +89,21 @@ export async function POST(req: Request) {
         total: armado.total,
         acepta_publicidad: p.aceptaPublicidad,
         ...(cliente ? { cliente_id: cliente.id } : {}),
+        ...(demo ? { insumos_descontados: true, cupon_contado: true } : {}),
         // Una compra de prueba no mueve la bodega ni gasta usos del cupón.
-        ...(probador ? { mp_preference_id: PAGO_SIMULADO, es_demo: veDemo(probador), insumos_descontados: true, cupon_contado: true } : {}),
+        ...(probador ? { mp_preference_id: PAGO_SIMULADO, insumos_descontados: true, cupon_contado: true } : {}),
       })
       .select("id, numero")
       .single();
     if (error || !pedido) throw error ?? new Error("No se guardó el pedido.");
     pedidoId = pedido.id;
 
-    const { error: errItems } = await sb.from("pedido_items").insert(armado.lineas.map((l) => ({ ...l, nota: l.nota ?? null, oferta: l.oferta ?? null, pedido_id: pedido.id })));
+    const { error: errItems } = await sb.from("pedido_items").insert(armado.lineas.map((l) => ({ ...l, nota: l.nota ?? null, oferta: l.oferta ?? null, para: l.para ?? null, pedido_id: pedido.id })));
     if (errItems) throw errItems;
 
     const seguimiento = urlSeguimiento(pedido.id, token);
+    // El pago queda en manos de la persona: el seguimiento le muestra los datos de la cuenta.
+    if (porTransferencia) return NextResponse.json({ pago: seguimiento, seguimiento, numero: pedido.numero });
     if (probador) return NextResponse.json({ pago: rutaSimulada(pedido.id, token), seguimiento, numero: pedido.numero });
     const publico = sitio().startsWith("https://");
     const preferencia = await crearPreferencia({

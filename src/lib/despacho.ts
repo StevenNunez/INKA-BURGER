@@ -23,6 +23,10 @@ export const direccionCompleta = (p: { direccion: string | null; direccion_detal
 /** El nombre que se escribe en el empaque. */
 export const paraQuien = (p: { nombre: string; apodo?: string | null }) => p.apodo || p.nombre;
 
+/** Cuántas bolsas lleva un pedido si nadie dijo otra cosa: una cada cuatro productos. */
+export const bolsasDe = (p: { bolsas?: number | null; pedido_items: { tipo: string; cantidad: number }[] }) =>
+  p.bolsas ?? Math.min(9, Math.max(1, Math.ceil(p.pedido_items.filter((i) => i.tipo === "producto").reduce((s, i) => s + i.cantidad, 0) / 4)));
+
 export const enlaceMapa = ({ lat, lon }: Punto) => `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 
 export const kmTexto = (km: number) => `${km.toLocaleString("es-CL", { maximumFractionDigits: 1 })} km`;

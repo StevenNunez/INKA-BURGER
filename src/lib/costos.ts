@@ -4,14 +4,14 @@
  */
 
 export type InsumoCosto = { id: string; nombre: string; unidad: string; costo_unitario: number; stock: number; stock_minimo: number };
-export type FilaReceta = { item_tipo: "producto" | "salsa"; item_id: string; insumo_id: string; cantidad: number };
+export type FilaReceta = { item_tipo: "producto" | "salsa" | "agregado"; item_id: string; insumo_id: string; cantidad: number };
 export type FilaCombo = { combo_id: string; producto_id: string; cantidad: number };
 
 export function calculadoraDeCostos(insumos: InsumoCosto[], recetas: FilaReceta[], combos: FilaCombo[]) {
   const costoInsumo = new Map(insumos.map((i) => [i.id, Number(i.costo_unitario)]));
   const memo = new Map<string, number>();
 
-  const costoDe = (tipo: "producto" | "salsa", id: string, visitados = new Set<string>()): number => {
+  const costoDe = (tipo: "producto" | "salsa" | "agregado", id: string, visitados = new Set<string>()): number => {
     const clave = `${tipo}:${id}`;
     if (memo.has(clave)) return memo.get(clave)!;
     if (visitados.has(clave)) return 0; // un combo que se incluye a sí mismo no suma dos veces
@@ -23,7 +23,7 @@ export function calculadoraDeCostos(insumos: InsumoCosto[], recetas: FilaReceta[
     return total;
   };
 
-  const tieneReceta = (tipo: "producto" | "salsa", id: string) =>
+  const tieneReceta = (tipo: "producto" | "salsa" | "agregado", id: string) =>
     recetas.some((r) => r.item_tipo === tipo && r.item_id === id) || (tipo === "producto" && combos.some((c) => c.combo_id === id));
 
   return { costoDe, tieneReceta };

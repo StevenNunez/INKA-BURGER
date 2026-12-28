@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition, ViewTransition } from "react";
-import { direccionCompleta, enlaceMapa, kmTexto, paraQuien } from "@/lib/despacho";
+import { agrupar } from "@/lib/lineas";
+import { bolsasDe, direccionCompleta, enlaceMapa, kmTexto, paraQuien } from "@/lib/despacho";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
 import { NEGOCIO } from "@/lib/negocio";
 import { NOMBRE_ESTADO, PAGO_SIMULADO, type EstadoPedido } from "@/lib/tipos";
-import { cambiarEstado } from "./acciones";
+import { asignarRepartidor, cambiarEstado, ponerBolsas } from "./acciones";
 
 export type PedidoPanel = {
   id: string;
@@ -31,11 +32,18 @@ export type PedidoPanel = {
   creado_en: string;
   es_demo: boolean;
   mp_preference_id: string | null;
+  medio_pago: "mercadopago" | "transferencia";
+  bolsas: number | null;
+  impreso_en: string | null;
+  repartidor_id: string | null;
+  pago_repartidor: number | null;
+  repartidor_pagado_en: string | null;
   pedido_items: {
     nombre: string;
     cantidad: number;
     nota: string | null;
     tipo: string;
+    para: string | null;
   }[];
   salsas: { nombre: string } | null;
 };
@@ -79,21 +87,26 @@ function siguientes(p: PedidoPanel): { estado: EstadoPedido; texto: string; prin
   }
 }
 
-export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
+export type RepartidorOpcion = { id: string; nombre: string };
+
+export default function TarjetaPedido({ p, repartidores = [] }: { p: PedidoPanel; repartidores?: RepartidorOpcion[] }) {
   const [pendiente, iniciar] = useTransition();
   const [error, setError] = useState("");
-  const mover = (estado: EstadoPedido) =>
+  const [aviso, setAviso] = useState("");
+  const hacer = (que: () => Promise<{ error?: string; aviso?: string }>) =>
     iniciar(async () => {
       setError("");
       try {
-        const r = await cambiarEstado(p.id, estado);
+        const r = await que();
         if (r.error) setError(r.error);
+        setAviso(r.aviso ?? "");
       } catch (e) {
         setError(mensajeParaPersona(e, "panel/mover"));
       }
     });
-  const productos = p.pedido_items.filter((i) => i.tipo === "producto");
-  const extras = p.pedido_items.filter((i) => i.tipo === "salsa_extra");
+  const mover = (estado: EstadoPedido) => hacer(() => cambiarEstado(p.id, estado));
+  const { productos, salsas: extras } = agrupar(p.pedido_items);
+  const enMarcha = !["pendiente_pago", "cancelado"].includes(p.estado);
   const puedeCancelar = ["pendiente_pago", "pagado", "en_preparacion"].includes(p.estado);
 
   return (
@@ -112,6 +125,7 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
               </a>{" "}
               · pedido {hora(p.creado_en)}
               {p.es_demo ? " · demo" : ""}
+              {p.medio_pago === "transferencia" ? " · transferencia" : ""}
               {p.mp_preference_id === PAGO_SIMULADO && <b className="text-aviso"> · compra de prueba</b>}
             </p>
           </div>
@@ -141,6 +155,11 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
           {productos.map((i, n) => (
             <li key={n}>
               <b className="text-destaque">{i.cantidad}×</b> {i.nombre}
+              {i.agregados.map((a, m) => (
+                <span key={m} className="block pl-6 font-semibold">
+                  + {a.cantidad} {a.nombre}
+                </span>
+              ))}
               {i.nota && <span className="block pl-6 text-[14px] text-aviso">→ {i.nota}</span>}
             </li>
           ))}
@@ -153,6 +172,33 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
         </ul>
         {p.notas && <p className="mt-2 rounded-md bg-fondo p-2 text-[14px]">💬 {p.notas}</p>}
 
+        {enMarcha && p.entrega === "delivery" && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-linea pt-3 text-[14px]">
+            <select
+              aria-label="Quién lo lleva"
+              value={p.repartidor_id ?? ""}
+              disabled={pendiente || !!p.repartidor_pagado_en}
+              onChange={(e) => hacer(() => asignarRepartidor(p.id, e.target.value || null))}
+              className="h-10 min-w-0 flex-1 rounded-md border border-linea bg-fondo px-2 text-[15px] text-texto"
+            >
+              <option value="">🛵 ¿Quién lo lleva?</option>
+              {repartidores.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.nombre}
+                </option>
+              ))}
+              {p.repartidor_id && !repartidores.some((r) => r.id === p.repartidor_id) && <option value={p.repartidor_id}>Repartidor inactivo</option>}
+            </select>
+            <select aria-label="Cuántas bolsas" value={bolsasDe(p)} disabled={pendiente} onChange={(e) => hacer(() => ponerBolsas(p.id, Number(e.target.value)))} className="h-10 rounded-md border border-linea bg-fondo px-2 text-[15px] text-texto">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                <option key={n} value={n}>
+                  {n} {n === 1 ? "bolsa" : "bolsas"}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <p className="mr-auto font-display text-[24px] leading-none">{pesos(p.total)}</p>
           {puedeCancelar && (
@@ -160,16 +206,16 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
               type="button"
               disabled={pendiente}
               onClick={() => {
-                if (window.confirm(`¿Cancelar el pedido #${p.numero}? Si ya estaba pagado, la devolución se hace desde Mercado Pago.`)) mover("cancelado");
+                if (window.confirm(`¿Cancelar el pedido #${p.numero}? ${p.estado === "pendiente_pago" ? "" : `Se le devuelven los ${pesos(p.total)} al cliente.`}`)) mover("cancelado");
               }}
               className="h-11 rounded-md border border-linea px-3 text-[14px] text-texto-2 hover:border-aviso hover:text-aviso"
             >
               Cancelar
             </button>
           )}
-          {!["pendiente_pago", "cancelado"].includes(p.estado) && (
-            <a href={`/panel/etiqueta/${p.id}`} target="_blank" className="flex h-11 items-center rounded-md border border-linea px-3 text-[14px] text-texto-2 hover:border-texto-2 hover:text-texto">
-              Etiqueta
+          {enMarcha && (
+            <a href={`/panel/imprimir/${p.id}`} target="_blank" className="flex h-11 items-center rounded-md border border-linea px-3 text-[14px] text-texto-2 hover:border-texto-2 hover:text-texto">
+              {p.impreso_en ? "Reimprimir" : "Imprimir"}
             </a>
           )}
           {siguientes(p).map((s) => (
@@ -184,6 +230,7 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
             </button>
           ))}
         </div>
+        {aviso && <p role="status" className="mt-2 text-[14px] font-semibold text-exito">{aviso}</p>}
         {error && <p className="mt-2 text-[14px] font-semibold text-aviso">{error}</p>}
       </article>
     </ViewTransition>

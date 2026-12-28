@@ -33,7 +33,14 @@ export default function Local({ ajustes, hoy }: { ajustes: Ajustes; hoy: string 
     razonSocial: ajustes.razonSocial,
     rut: ajustes.rut,
     delivery: ajustes.demora.delivery,
+    titular: ajustes.transferencia?.titular ?? "",
+    rutCuenta: ajustes.transferencia?.rut ?? "",
+    banco: ajustes.transferencia?.banco ?? "",
+    tipo: ajustes.transferencia?.tipo ?? "",
+    numero: ajustes.transferencia?.numero ?? "",
+    correoCuenta: ajustes.transferencia?.correo ?? "",
   });
+  const [recibe, setRecibe] = useState(ajustes.transferencia?.activa ?? false);
   const { pendiente, error, hecho, correr, setError } = useAccion("panel/local");
   const ponDia = (d: number, cambio: Partial<Dia>) => setDias((x) => x.map((y, i) => (i === d ? { ...y, ...cambio } : y)));
   const ponCierre = (n: number, cambio: Partial<Ajustes["cierres"][number]>) => setCierres((x) => x.map((y, i) => (i === n ? { ...y, ...cambio } : y)));
@@ -52,6 +59,7 @@ export default function Local({ ajustes, hoy }: { ajustes: Ajustes; hoy: string 
         razonSocial: f.razonSocial,
         rut: f.rut,
         demora: { delivery: f.delivery },
+        transferencia: { activa: recibe, titular: f.titular, rut: f.rutCuenta, banco: f.banco, tipo: f.tipo, numero: f.numero, correo: f.correoCuenta },
       }),
     );
   }
@@ -120,6 +128,32 @@ export default function Local({ ajustes, hoy }: { ajustes: Ajustes; hoy: string 
               </Etiqueta>
               <Etiqueta texto="Minutos para delivery">
                 <input {...campo("delivery")} placeholder="40 a 55" />
+              </Etiqueta>
+            </div>
+          </Caja>
+
+          <Caja titulo="Pago por transferencia" accion={<Interruptor activo={recibe} onCambiar={setRecibe} etiqueta="Recibir transferencias" />}>
+            <p className="mb-4 text-[14px] text-texto-2">
+              Encendido, el cliente puede elegir transferir a esta cuenta. El pedido espera en el panel hasta que alguien confirme que la plata llegó.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Etiqueta texto="Titular">
+                <input {...campo("titular")} maxLength={80} />
+              </Etiqueta>
+              <Etiqueta texto="RUT del titular">
+                <input {...campo("rutCuenta")} placeholder="76.543.210-K" />
+              </Etiqueta>
+              <Etiqueta texto="Banco">
+                <input {...campo("banco")} maxLength={40} placeholder="Banco Estado" />
+              </Etiqueta>
+              <Etiqueta texto="Tipo de cuenta">
+                <input {...campo("tipo")} maxLength={40} placeholder="Cuenta corriente" />
+              </Etiqueta>
+              <Etiqueta texto="Número de cuenta">
+                <input {...campo("numero")} inputMode="numeric" maxLength={30} />
+              </Etiqueta>
+              <Etiqueta texto="Correo para el aviso (opcional)">
+                <input {...campo("correoCuenta")} inputMode="email" maxLength={120} />
               </Etiqueta>
             </div>
           </Caja>

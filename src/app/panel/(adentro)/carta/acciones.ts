@@ -80,7 +80,7 @@ export async function guardarProducto(datos: z.input<typeof EsquemaProducto>): P
 }
 
 /** Guarda la receta nueva y después saca lo que sobra: si algo falla en medio, nunca queda sin receta. */
-async function guardarReceta(tipo: "producto" | "salsa", id: string, receta: { insumoId: string; cantidad: number }[]) {
+async function guardarReceta(tipo: "producto" | "salsa" | "agregado", id: string, receta: { insumoId: string; cantidad: number }[]) {
   const sb = supabaseDeServicioObligatorio();
   const filas = sumarRepetidos(receta).map((r) => ({ item_tipo: tipo, item_id: id, insumo_id: r.insumoId, cantidad: r.cantidad }));
   if (filas.length) {
@@ -166,6 +166,7 @@ const EsquemaZona = z.object({
   nombre: z.string().trim().min(2, "Ponle nombre.").max(40),
   hastaKm: z.number({ error: "Escribe hasta cuántos kilómetros llega." }).positive("Escribe hasta cuántos kilómetros llega.").max(50),
   costo: z.number().int().min(0).max(100000),
+  pago: z.number().int().min(0).max(100000),
   activo: z.boolean(),
 });
 
@@ -177,9 +178,72 @@ export async function guardarZona(datos: z.input<typeof EsquemaZona>): Promise<R
   const z0 = leido.data;
   const sb = supabaseDeServicioObligatorio();
   const id = z0.id ?? (slug(z0.nombre) || `zona-${Date.now()}`);
-  const fila = { id, nombre: z0.nombre, detalle: `Hasta ${z0.hastaKm.toLocaleString("es-CL")} km del local`, hasta_km: z0.hastaKm, costo: z0.costo, activo: z0.activo };
+  const fila = { id, nombre: z0.nombre, detalle: `Hasta ${z0.hastaKm.toLocaleString("es-CL")} km del local`, hasta_km: z0.hastaKm, costo: z0.costo, pago_repartidor: z0.pago, activo: z0.activo };
   const { error } = z0.id ? await sb.from("zonas_despacho").update(fila).eq("id", id) : await sb.from("zonas_despacho").insert({ ...fila, orden: 100 });
   if (error) return fallo("panel/carta/zona", error, a.user_id);
+  listo();
+  return { id };
+}
+
+const EsquemaTramos = z.object({
+  cadaKm: z.number().min(0.5, "Cada tramo tiene que ser de al menos medio kilómetro.").max(20),
+  hastaKm: z.number().min(0.5, "Escribe hasta dónde llega el reparto.").max(50),
+  pago: z.number().int().min(0).max(100000),
+  cobro: z.number().int().min(0).max(100000),
+});
+
+/**
+ * Arma todas las zonas de una vez con la tarifa por tramo: "cada 2 km, $2.000" deja 2 km = $2.000,
+ * 4 km = $4.000 y así. Reusa las zonas que hay (los pedidos ya hechos siguen apuntando a ellas) y apaga las que sobran.
+ */
+export async function armarTramos(datos: z.input<typeof EsquemaTramos>): Promise<Resultado> {
+  const a = await adminOError();
+  if (typeof a === "string") return { error: a };
+  const leido = EsquemaTramos.safeParse(datos);
+  if (!leido.success) return { error: leido.error.issues[0]?.message ?? "Revisa los datos." };
+  const { cadaKm, hastaKm, pago, cobro } = leido.data;
+  const cuantos = Math.ceil(hastaKm / cadaKm);
+  if (cuantos > 15) return { error: "Son demasiados tramos. Usa tramos más largos." };
+  const sb = supabaseDeServicioObligatorio();
+  const { data: hay, error } = await sb.from("zonas_despacho").select("id").order("hasta_km");
+  if (error) return fallo("panel/carta/tramos", error, a.user_id);
+  const filas = Array.from({ length: cuantos }, (_, i) => {
+    const km = Math.min(hastaKm, Math.round(cadaKm * (i + 1) * 100) / 100);
+    const texto = km.toLocaleString("es-CL");
+    return { id: hay[i]?.id ?? `tramo-${i + 1}-${Date.now()}`, nombre: `Hasta ${texto} km`, detalle: `Hasta ${texto} km del local`, hasta_km: km, costo: cobro * (i + 1), pago_repartidor: pago * (i + 1), activo: true, orden: i + 1 };
+  });
+  const { error: e2 } = await sb.from("zonas_despacho").upsert(filas, { onConflict: "id" });
+  if (e2) return fallo("panel/carta/tramos", e2, a.user_id);
+  const sobran = hay.slice(cuantos).map((z) => z.id);
+  if (sobran.length) {
+    const { error: e3 } = await sb.from("zonas_despacho").update({ activo: false }).in("id", sobran);
+    if (e3) return fallo("panel/carta/tramos", e3, a.user_id);
+  }
+  listo();
+  return {};
+}
+
+const EsquemaAgregado = z.object({
+  id: z.string().max(60).optional(),
+  nombre: z.string().trim().min(2, "Ponle nombre.").max(40),
+  precio: z.number().int().min(1, "Escribe cuánto cuesta.").max(100000),
+  activo: z.boolean(),
+  receta: z.array(FilaReceta).max(20),
+});
+
+export async function guardarAgregado(datos: z.input<typeof EsquemaAgregado>): Promise<Resultado> {
+  const a = await adminOError();
+  if (typeof a === "string") return { error: a };
+  const leido = EsquemaAgregado.safeParse(datos);
+  if (!leido.success) return { error: leido.error.issues[0]?.message ?? "Revisa los datos." };
+  const g = leido.data;
+  const sb = supabaseDeServicioObligatorio();
+  const id = g.id ?? (slug(g.nombre) || `agregado-${Date.now()}`);
+  const fila = { id, nombre: g.nombre, precio: g.precio, activo: g.activo };
+  const { error } = g.id ? await sb.from("agregados").update(fila).eq("id", id) : await sb.from("agregados").insert({ ...fila, orden: 100 });
+  if (error) return error.code === "23505" ? { error: "Ya hay un agregado con ese nombre." } : fallo("panel/carta/agregado", error, a.user_id);
+  const e2 = await guardarReceta("agregado", id, g.receta);
+  if (e2) return fallo("panel/carta/agregado-receta", e2, a.user_id);
   listo();
   return { id };
 }

@@ -8,7 +8,7 @@ import { pesos } from "@/lib/dinero";
 import type { Categoria } from "@/lib/tipos";
 import { Aviso, EditorReceta, Etiqueta, Interruptor, useAccion, type FilaRecetaEditable, type InsumoOpcion } from "../../Controles";
 import { Caja, claseBoton, claseBotonSuave, claseCampo, Encabezado, Insignia, Vacio } from "../../ui";
-import { cambiarProducto, guardarProducto, guardarSalsa, guardarZona, subirFoto } from "./acciones";
+import { armarTramos, cambiarProducto, guardarAgregado, guardarProducto, guardarSalsa, guardarZona, subirFoto } from "./acciones";
 
 export type ProductoAdmin = {
   id: string;
@@ -27,7 +27,8 @@ export type ProductoAdmin = {
   componentes: { productoId: string; cantidad: number }[];
 };
 export type SalsaAdmin = { id: string; nombre: string; descripcion: string; color: string; precio_extra: number; orden: number; activo: boolean; costo: number | null; receta: FilaRecetaEditable[] };
-export type ZonaAdmin = { id: string; nombre: string; hasta_km: number | null; costo: number; orden: number; activo: boolean };
+export type ZonaAdmin = { id: string; nombre: string; hasta_km: number | null; costo: number; pago_repartidor: number; orden: number; activo: boolean };
+export type AgregadoAdmin = { id: string; nombre: string; precio: number; activo: boolean; costo: number | null; receta: FilaRecetaEditable[] };
 
 const GRUPOS: { categoria: Categoria; titulo: string }[] = [
   { categoria: "burger", titulo: "Burgers" },
@@ -35,9 +36,9 @@ const GRUPOS: { categoria: Categoria; titulo: string }[] = [
   { categoria: "combo", titulo: "Combos" },
 ];
 
-export default function EditorCarta({ productos, salsas, zonas, insumos }: { productos: ProductoAdmin[]; salsas: SalsaAdmin[]; zonas: ZonaAdmin[]; insumos: InsumoOpcion[] }) {
+export default function EditorCarta({ productos, agregados, salsas, zonas, insumos }: { productos: ProductoAdmin[]; agregados: AgregadoAdmin[]; salsas: SalsaAdmin[]; zonas: ZonaAdmin[]; insumos: InsumoOpcion[] }) {
   const [abierto, setAbierto] = useState<string | null>(null);
-  const [pestana, setPestana] = useState<"productos" | "salsas" | "zonas">("productos");
+  const [pestana, setPestana] = useState<"productos" | "agregados" | "salsas" | "zonas">("productos");
   const sinReceta = productos.filter((p) => p.activo && p.costo === null).length;
 
   return (
@@ -54,10 +55,11 @@ export default function EditorCarta({ productos, salsas, zonas, insumos }: { pro
         )}
       </Encabezado>
 
-      <div role="tablist" className="mt-6 flex gap-1 border-b border-linea">
+      <div role="tablist" className="mt-6 flex gap-1 overflow-x-auto border-b border-linea">
         {(
           [
             ["productos", `Productos (${productos.length})`],
+            ["agregados", `Agregados (${agregados.length})`],
             ["salsas", `Salsas (${salsas.length})`],
             ["zonas", `Zonas de despacho (${zonas.length})`],
           ] as const
@@ -67,7 +69,7 @@ export default function EditorCarta({ productos, salsas, zonas, insumos }: { pro
             role="tab"
             aria-selected={pestana === k}
             onClick={() => setPestana(k)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-[14px] font-semibold transition-colors ${pestana === k ? "border-destaque text-destaque" : "border-transparent text-texto-2 hover:text-texto"}`}
+            className={`shrink-0 border-b-2 px-4 py-2.5 text-[14px] whitespace-nowrap font-semibold transition-colors ${pestana === k ? "border-destaque text-destaque" : "border-transparent text-texto-2 hover:text-texto"}`}
           >
             {t}
           </button>
@@ -104,6 +106,7 @@ export default function EditorCarta({ productos, salsas, zonas, insumos }: { pro
             })}
           </>
         )}
+        {pestana === "agregados" && <ListaAgregados agregados={agregados} insumos={insumos} />}
         {pestana === "salsas" && <ListaSalsas salsas={salsas} insumos={insumos} />}
         {pestana === "zonas" && <ListaZonas zonas={zonas} />}
       </div>
@@ -468,13 +471,141 @@ function FormSalsa({ s, insumos, onListo }: { s?: SalsaAdmin; insumos: InsumoOpc
   );
 }
 
+function ListaAgregados({ agregados, insumos }: { agregados: AgregadoAdmin[]; insumos: InsumoOpcion[] }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  return (
+    <div className="space-y-2">
+      <p className="text-[14px] text-texto-2">Lo que el cliente le suma a su burger o sándwich, pagado aparte: doble carne, queso, tocino… Con su receta descuenta stock y se agota solo.</p>
+      {agregados.map((g) => (
+        <div key={g.id} className={`rounded-lg border bg-superficie ${abierto === g.id ? "border-destaque/60" : "border-linea"} ${g.activo ? "" : "opacity-60"}`}>
+          <div className="flex flex-wrap items-center gap-3 p-3">
+            <p className="min-w-0 flex-1 font-semibold">{g.nombre}</p>
+            <span>{pesos(g.precio)}</span>
+            <MargenDe precio={g.precio} costo={g.costo} />
+            <button type="button" className={claseBotonSuave} onClick={() => setAbierto(abierto === g.id ? null : g.id)}>
+              {abierto === g.id ? "Cerrar" : "Editar"}
+            </button>
+          </div>
+          {abierto === g.id && (
+            <div className="despliega border-t border-linea p-4">
+              <FormAgregado g={g} insumos={insumos} />
+            </div>
+          )}
+        </div>
+      ))}
+      <div className="pt-2">
+        {abierto === "nuevo" ? (
+          <Caja titulo="Nuevo agregado">
+            <FormAgregado insumos={insumos} onListo={() => setAbierto(null)} />
+          </Caja>
+        ) : (
+          <button type="button" className={claseBotonSuave} onClick={() => setAbierto("nuevo")}>
+            + Nuevo agregado
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FormAgregado({ g, insumos, onListo }: { g?: AgregadoAdmin; insumos: InsumoOpcion[]; onListo?: () => void }) {
+  const [f, setF] = useState({ nombre: g?.nombre ?? "", precio: String(g?.precio ?? ""), activo: g?.activo ?? true });
+  const [receta, setReceta] = useState<FilaRecetaEditable[]>(g?.receta.length ? g.receta : [{ insumoId: "", cantidad: "" }]);
+  const { pendiente, error, hecho, correr } = useAccion("panel/carta/agregado");
+  return (
+    <div className="space-y-4">
+      <div className="grid items-end gap-3 sm:grid-cols-[1fr_140px_auto]">
+        <Etiqueta texto="Nombre">
+          <input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} maxLength={40} placeholder="Doble carne" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Precio">
+          <input value={f.precio} onChange={(e) => setF({ ...f, precio: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
+        <label className="flex items-center gap-2 pb-3 text-[14px]">
+          <Interruptor activo={f.activo} onCambiar={(v) => setF({ ...f, activo: v })} etiqueta="Disponible" /> Disponible
+        </label>
+      </div>
+      <div className="rounded-md border border-linea p-3">
+        <p className="mb-2 text-[13px] font-semibold text-texto/85">Qué lleva</p>
+        <EditorReceta filas={receta} onCambiar={setReceta} insumos={insumos} />
+      </div>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          className={claseBoton}
+          disabled={pendiente}
+          onClick={() =>
+            correr(
+              () =>
+                guardarAgregado({
+                  id: g?.id,
+                  nombre: f.nombre,
+                  precio: Number(f.precio) || 0,
+                  activo: f.activo,
+                  receta: receta.filter((r) => r.insumoId && Number(r.cantidad) > 0).map((r) => ({ insumoId: r.insumoId, cantidad: Number(r.cantidad) })),
+                }),
+              () => onListo?.(),
+            )
+          }
+        >
+          {pendiente ? "Guardando…" : g ? "Guardar" : "Crear agregado"}
+        </button>
+        <Aviso error={error} hecho={hecho} />
+      </div>
+    </div>
+  );
+}
+
+const decimal = (t: string) => Number(t.replace(",", "."));
+
+/** La tarifa por kilómetro: con cuatro números se arman todas las zonas. */
+function Tramos() {
+  const [f, setF] = useState({ cada: "2", hasta: "6", pago: "2000", cobro: "2000" });
+  const { pendiente, error, hecho, correr } = useAccion("panel/carta/tramos");
+  const pon = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(k === "cada" || k === "hasta" ? /[^\d.,]/g : /\D/g, "") });
+  const [cada, hasta] = [decimal(f.cada), decimal(f.hasta)];
+  const n = cada > 0 && hasta > 0 ? Math.min(15, Math.ceil(hasta / cada)) : 0;
+  return (
+    <Caja titulo="Calcular por kilómetro">
+      <p className="mb-4 text-[14px] text-texto-2">Escribe la tarifa del tramo y se arman todas las zonas: el segundo tramo vale el doble, el tercero el triple, y así. Después puedes ajustar cada zona a mano.</p>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Etiqueta texto="Cada cuántos km">
+          <input value={f.cada} onChange={pon("cada")} inputMode="decimal" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Llegamos hasta (km)">
+          <input value={f.hasta} onChange={pon("hasta")} inputMode="decimal" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Al repartidor, por tramo">
+          <input value={f.pago} onChange={pon("pago")} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Al cliente, por tramo">
+          <input value={f.cobro} onChange={pon("cobro")} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
+      </div>
+      {n > 0 && (
+        <p className="mt-3 text-[14px]">
+          Quedaría así:{" "}
+          {Array.from({ length: n }, (_, i) => `${Math.min(hasta, Math.round(cada * (i + 1) * 100) / 100).toLocaleString("es-CL")} km, ${pesos(Number(f.cobro) * (i + 1))} al cliente y ${pesos(Number(f.pago) * (i + 1))} al repartidor`).join(" · ")}
+        </p>
+      )}
+      <div className="mt-4 flex items-center gap-3">
+        <button type="button" disabled={pendiente || !n} className={claseBoton} onClick={() => window.confirm("Esto reemplaza las zonas y los valores de ahora. ¿Seguimos?") && correr(() => armarTramos({ cadaKm: cada, hastaKm: hasta, pago: Number(f.pago) || 0, cobro: Number(f.cobro) || 0 }))}>
+          {pendiente ? "Guardando…" : "Usar esta tarifa"}
+        </button>
+        <Aviso error={error} hecho={hecho} />
+      </div>
+    </Caja>
+  );
+}
+
 function ListaZonas({ zonas }: { zonas: ZonaAdmin[] }) {
   const [nueva, setNueva] = useState(false);
   return (
     <div className="space-y-2">
       <p className="text-[14px] text-texto-2">El cliente escribe su dirección y se le cobra la zona más cercana que la cubre, según la distancia en línea recta al local. Más allá de la última zona activa no se puede pedir.</p>
       {zonas.map((z) => (
-        <FormZona key={z.id} z={z} />
+        // La clave lleva los valores: al armar los tramos, los campos muestran lo nuevo.
+        <FormZona key={`${z.id}-${z.nombre}-${z.hasta_km}-${z.costo}-${z.pago_repartidor}-${z.activo}`} z={z} />
       ))}
       {nueva ? (
         <FormZona onListo={() => setNueva(false)} />
@@ -483,24 +614,31 @@ function ListaZonas({ zonas }: { zonas: ZonaAdmin[] }) {
           + Nueva zona
         </button>
       )}
+      <div className="pt-4">
+        <Tramos />
+      </div>
     </div>
   );
 }
 
 function FormZona({ z, onListo }: { z?: ZonaAdmin; onListo?: () => void }) {
-  const [f, setF] = useState({ nombre: z?.nombre ?? "", hastaKm: z?.hasta_km?.toLocaleString("es-CL") ?? "", costo: String(z?.costo ?? ""), activo: z?.activo ?? true });
+  const [f, setF] = useState({ nombre: z?.nombre ?? "", hastaKm: z?.hasta_km?.toLocaleString("es-CL") ?? "", costo: String(z?.costo ?? ""), pago: String(z?.pago_repartidor ?? ""), activo: z?.activo ?? true });
   const { pendiente, error, hecho, correr } = useAccion("panel/carta/zona");
+  const pierde = (Number(f.pago) || 0) - (Number(f.costo) || 0);
   return (
     <div className="despliega rounded-lg border border-linea bg-superficie p-3">
-      <div className="grid items-end gap-3 sm:grid-cols-[160px_1fr_120px_auto_auto]">
+      <div className="grid items-end gap-3 sm:grid-cols-[1fr_130px_130px_130px_auto_auto]">
         <Etiqueta texto="Zona">
           <input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} className={claseCampo} />
         </Etiqueta>
         <Etiqueta texto="Hasta (km del local)">
           <input value={f.hastaKm} onChange={(e) => setF({ ...f, hastaKm: e.target.value.replace(/[^\d.,]/g, "") })} inputMode="decimal" placeholder="2" className={claseCampo} />
         </Etiqueta>
-        <Etiqueta texto="Despacho">
+        <Etiqueta texto="Paga el cliente">
           <input value={f.costo} onChange={(e) => setF({ ...f, costo: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
+        <Etiqueta texto="Gana el repartidor">
+          <input value={f.pago} onChange={(e) => setF({ ...f, pago: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
         </Etiqueta>
         <label className="flex items-center gap-2 pb-3 text-[13px] text-texto-2">
           <Interruptor activo={f.activo} onCambiar={(v) => setF({ ...f, activo: v })} etiqueta="Activa" /> Activa
@@ -511,7 +649,7 @@ function FormZona({ z, onListo }: { z?: ZonaAdmin; onListo?: () => void }) {
           disabled={pendiente}
           onClick={() =>
             correr(
-              () => guardarZona({ id: z?.id, nombre: f.nombre, hastaKm: Number(f.hastaKm.replace(",", ".")), costo: Number(f.costo) || 0, activo: f.activo }),
+              () => guardarZona({ id: z?.id, nombre: f.nombre, hastaKm: Number(f.hastaKm.replace(",", ".")), costo: Number(f.costo) || 0, pago: Number(f.pago) || 0, activo: f.activo }),
               () => onListo?.(),
             )
           }
@@ -519,6 +657,7 @@ function FormZona({ z, onListo }: { z?: ZonaAdmin; onListo?: () => void }) {
           {pendiente ? "…" : z ? "Guardar" : "Crear"}
         </button>
       </div>
+      {pierde > 0 && f.activo && <p className="mt-2 text-[13px] font-semibold text-aviso">En esta zona el local pone {pesos(pierde)} por cada despacho.</p>}
       <div className="mt-1">
         <Aviso error={error} hecho={hecho} />
       </div>

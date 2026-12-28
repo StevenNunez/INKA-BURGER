@@ -7,7 +7,7 @@ import { useAccion } from "./Controles";
 export type PagoPorRevisar = {
   clave: string;
   mp_payment_id: string;
-  motivo: "cancelado" | "duplicado" | "monto" | "devuelto";
+  motivo: "cancelado" | "duplicado" | "monto" | "devuelto" | "devolver";
   monto: number;
   moneda: string;
   pedidos: { numero: number; nombre: string; telefono: string; total: number } | null;
@@ -17,6 +17,7 @@ const TEXTO: Record<PagoPorRevisar["motivo"], [string, string]> = {
   cancelado: ["Pagaron un pedido cancelado", "Devuelve la plata desde Mercado Pago o llama al cliente para prepararlo igual."],
   duplicado: ["Pagaron dos veces", "Devuelve este segundo pago desde Mercado Pago."],
   monto: ["Pago por otro monto", "El pedido no quedó pagado. Revisa el pago en Mercado Pago y llama al cliente."],
+  devolver: ["Falta devolver la plata", "El pedido se canceló y la devolución no salió sola. Hazla en Mercado Pago, o por transferencia si pagó así."],
   devuelto: ["Pago devuelto o reclamado", "Ya no está a tu favor. Si el pedido no ha salido, revísalo antes de despachar."],
 };
 

@@ -8,17 +8,17 @@ const m = vi.hoisted(() => ({
   pagos: vi.fn(),
   vencer: vi.fn(),
   error: vi.fn(),
-  aviso: vi.fn(),
+  aviso: vi.fn(), equipo: vi.fn(), devolver: vi.fn(),
   admin: vi.fn(),
   demo: false,
 }));
 vi.mock("next/server", () => ({ after: (f: () => unknown) => f() }));
-vi.mock("./avisos", () => ({ avisarCambio: m.aviso }));
+vi.mock("./avisos", () => ({ avisarCambio: m.aviso, avisarEquipo: m.equipo }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), updateTag: vi.fn() }));
 vi.mock("./carta", () => ({ leerCarta: vi.fn() }));
 vi.mock("./correo", () => ({ correoConfigurado: () => true, enviarCorreo: m.correo, sitio: () => "https://inka.test" }));
 vi.mock("./errores-servidor", () => ({ anotarError: m.error }));
-vi.mock("./mercadopago", () => ({ mercadoPagoConfigurado: () => true, pagosDelPedido: m.pagos, vencerPreferencia: m.vencer }));
+vi.mock("./mercadopago", () => ({ mercadoPagoConfigurado: () => true, pagosDelPedido: m.pagos, vencerPreferencia: m.vencer, devolverPago: m.devolver }));
 vi.mock("./panel", () => ({ adminOError: m.admin, veDemo: () => m.demo }));
 vi.mock("./supabase/servidor", () => ({
   supabaseDeServicioObligatorio: () => m.base.cliente,
@@ -26,8 +26,8 @@ vi.mock("./supabase/servidor", () => ({
   supabaseDeSesion: vi.fn(),
 }));
 
-import { borrarPruebas, cambiarEstado } from "@/app/panel/acciones";
-import { confirmarPago, hashDe, limpiarSinPagar, reintentarAvisos, tokenDePedido, tokenValido } from "./pedidos";
+import { asignarRepartidor, borrarPruebas, cambiarEstado, confirmarLlegada, tomarImpresion } from "@/app/panel/acciones";
+import { confirmarPago, entregaValida, hashDe, limpiarSinPagar, reintentarAvisos, tokenDeEntrega, tokenDePedido, tokenValido } from "./pedidos";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const pago = (x: Partial<PagoMP> = {}): PagoMP => ({ id: 1, status: "approved", status_detail: "", external_reference: ID, transaction_amount: 8990, currency_id: "CLP", date_approved: null, ...x });
@@ -37,7 +37,7 @@ const asuntos = () => m.correo.mock.calls.map(([c]) => c.asunto as string);
 
 beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "clave-de-prueba");
-  for (const f of [m.correo, m.pagos, m.vencer, m.error, m.aviso]) f.mockReset().mockResolvedValue(undefined);
+  for (const f of [m.correo, m.pagos, m.vencer, m.error, m.aviso, m.equipo, m.devolver]) f.mockReset().mockResolvedValue(undefined);
   m.pagos.mockResolvedValue([]);
   m.base = baseFalsa(
     {
@@ -141,9 +141,10 @@ it("la limpieza borra solo pedidos viejos sin pagar, de clientes y sin pagos por
     { ...base, id: "pagado", estado: "pagado" },
     { ...base, id: "demo", es_demo: true },
     { ...base, id: "con-pago", pagos_por_revisar: [{ clave: "1:monto" }] },
+    { ...base, id: "transfirio", transferencia_avisada_en: "2026-01-01T00:10:00Z" },
   ];
   await limpiarSinPagar();
-  expect(m.base.tablas.pedidos.map((p) => p.id)).toEqual(["reciente", "pagado", "demo", "con-pago"]);
+  expect(m.base.tablas.pedidos.map((p) => p.id)).toEqual(["reciente", "pagado", "demo", "con-pago", "transfirio"]);
 });
 
 it("cancelar un pedido sin pagar cierra su enlace de pago", async () => {
@@ -188,4 +189,68 @@ it("borrar las pruebas deja los pedidos de verdad", async () => {
   m.base.tablas.pedidos.push({ ...pedido(), id: "prueba", mp_preference_id: "simulado" });
   expect(await borrarPruebas()).toEqual({});
   expect(m.base.tablas.pedidos.map((p) => p.id)).toEqual([ID]);
+});
+
+it("al cancelar un pedido pagado, la plata se devuelve sola", async () => {
+  await confirmarPago(ID, pago());
+  expect((await cambiarEstado(ID, "cancelado")).aviso).toContain("ya está devolviendo");
+  expect(m.devolver).toHaveBeenCalledWith("1");
+  expect(pedido().reembolsado_en).toBeTruthy();
+  expect(porRevisar()).toEqual([]);
+});
+
+it("si la devolución no sale, queda por hacer a mano y se resuelve al devolverla", async () => {
+  await confirmarPago(ID, pago());
+  m.devolver.mockRejectedValue(new Error("Mercado Pago caído"));
+  expect((await cambiarEstado(ID, "cancelado")).aviso).toContain("a mano");
+  expect(pedido().reembolsado_en).toBeUndefined();
+  expect(porRevisar()).toEqual(["devolver"]);
+  await confirmarPago(ID, pago({ status: "refunded" }));
+  expect(m.base.tablas.pagos_por_revisar[0].resuelto).toBe(true);
+});
+
+it("una transferencia entra a la plancha solo cuando el local la confirma, y una sola vez", async () => {
+  Object.assign(pedido(), { medio_pago: "transferencia", mp_preference_id: null });
+  expect(await confirmarLlegada(ID)).toEqual({});
+  expect(pedido()).toMatchObject({ estado: "pagado", mp_payment_id: `transferencia-${ID}` });
+  expect(m.correo.mock.calls[1][0].mensaje).toContain("no es una boleta tributaria");
+  expect((await confirmarLlegada(ID)).error).toBeTruthy();
+  expect(m.base.rpcs.filter((x) => x === "descontar_insumos")).toHaveLength(1);
+});
+
+it("una transferencia cancelada no se intenta devolver por Mercado Pago", async () => {
+  Object.assign(pedido(), { medio_pago: "transferencia", mp_preference_id: null });
+  await confirmarLlegada(ID);
+  await cambiarEstado(ID, "cancelado");
+  expect(m.devolver).not.toHaveBeenCalled();
+  expect(porRevisar()).toEqual(["devolver"]);
+});
+
+it("no se puede confirmar como transferencia un pedido con tarjeta", async () => {
+  expect((await confirmarLlegada(ID)).error).toBeTruthy();
+  expect(pedido().estado).toBe("pendiente_pago");
+});
+
+it("dos computadores no imprimen el mismo pedido; si la hoja falla, se suelta", async () => {
+  expect(await tomarImpresion(ID)).toEqual({ mio: true });
+  expect(await tomarImpresion(ID)).toEqual({ mio: false });
+  await tomarImpresion(ID, true);
+  expect(await tomarImpresion(ID)).toEqual({ mio: true });
+});
+
+it("lo que gana el repartidor queda fijo al asignarlo, y no se cambia uno ya pagado", async () => {
+  m.base.tablas.repartidores = [{ id: "r1", activo: true, es_demo: false }, { id: "r2", activo: false, es_demo: false }];
+  pedido().zonas_despacho = { pago_repartidor: 4000 };
+  expect(await asignarRepartidor(ID, "r1")).toEqual({});
+  expect(pedido()).toMatchObject({ repartidor_id: "r1", pago_repartidor: 4000 });
+  expect((await asignarRepartidor(ID, "r2")).error).toContain("activo");
+  pedido().repartidor_pagado_en = "2026-12-22T00:00:00Z";
+  expect((await asignarRepartidor(ID, null)).error).toContain("ya se le pagó");
+});
+
+it("el código de la bolsa no sirve para otro pedido ni para el seguimiento", () => {
+  expect(entregaValida(ID, tokenDeEntrega(ID))).toBe(true);
+  expect(entregaValida("22222222-2222-4222-8222-222222222222", tokenDeEntrega(ID))).toBe(false);
+  expect(entregaValida(ID, undefined)).toBe(false);
+  expect(tokenValido(tokenDeEntrega(ID), pedido().token_hash as string)).toBe(false);
 });

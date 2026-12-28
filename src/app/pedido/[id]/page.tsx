@@ -19,6 +19,8 @@ import { confirmarPago, tokenValido } from "@/lib/pedidos";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 import { NOMBRE_ESTADO, type EstadoPedido } from "@/lib/tipos";
 import GuardarPedido from "./GuardarPedido";
+import Resena from "./Resena";
+import Transferir from "./Transferir";
 import Vigilar from "./Vigilar";
 
 export const metadata: Metadata = { title: "Tu pedido", robots: { index: false } };
@@ -87,7 +89,12 @@ async function Contenido({ params, searchParams }: Props) {
     }
   }
 
-  const [{ data: items }, { telefono }] = await Promise.all([sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota, oferta").eq("pedido_id", id).order("id"), obtenerAjustes()]);
+  const [{ data: items }, { telefono, transferencia }, { data: resena }] = await Promise.all([
+    sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota, oferta, tipo, para").eq("pedido_id", id).order("id"),
+    obtenerAjustes(),
+    sb.from("resenas").select("estrellas").eq("pedido_id", id).maybeSingle(),
+  ]);
+  const porTransferir = estado === "pendiente_pago" && p.medio_pago === "transferencia";
   const pasos = PASOS[p.entrega as "delivery" | "retiro"];
   const actual = pasos.indexOf(estado);
   const enCurso = estado !== "entregado" && estado !== "cancelado" && estado !== "pendiente_pago";
@@ -102,7 +109,13 @@ async function Contenido({ params, searchParams }: Props) {
         <AlDia cada={estado === "pendiente_pago" ? 8_000 : enCurso ? 30_000 : 0} />
         <div className="mx-auto max-w-2xl">
           <p className="font-mono text-[12px] font-bold tracking-[0.2em] text-destaque uppercase">Pedido #{p.numero}</p>
-          {estado === "pendiente_pago" ? (
+          {porTransferir && transferencia ? (
+            <>
+              <h1 className="mt-2 font-display text-[clamp(48px,9vw,80px)] leading-[0.9]">Falta tu transferencia</h1>
+              <p className="mt-4 text-[17px] text-texto/85">Transfiere {pesos(p.total)} a esta cuenta y avísanos aquí mismo. Tu pedido entra a la plancha cuando veamos la plata.</p>
+              <Transferir id={id} token={conEnlace ? t : undefined} numero={p.numero} total={p.total} cuenta={transferencia} avisado={!!p.transferencia_avisada_en} />
+            </>
+          ) : estado === "pendiente_pago" ? (
             <>
               <h1 className="mt-2 font-display text-[clamp(48px,9vw,80px)] leading-[0.9]">Falta el pago</h1>
               <p className="mt-4 text-[17px] text-texto/85">
@@ -142,6 +155,13 @@ async function Contenido({ params, searchParams }: Props) {
             </>
           )}
 
+          {estado === "entregado" &&
+            (resena ? (
+              <p className="mt-8 font-semibold text-exito">✓ ¡Gracias por tu reseña! {resena.estrellas <= 3 ? "La va a leer el equipo hoy mismo." : "Nos alegra el día."}</p>
+            ) : (
+              <Resena id={id} token={conEnlace ? t : undefined} />
+            ))}
+
           {enCurso && <Avisos pedidoId={id} token={conEnlace ? t : undefined} conCuenta={!!cliente} />}
 
           <div className="mt-10 bg-papel px-5 pt-5 pb-7 text-tinta shadow-[0_16px_18px_var(--sombra-fuerte)]">
@@ -154,7 +174,7 @@ async function Contenido({ params, searchParams }: Props) {
               {(items ?? []).map((i, n) => (
                 <li key={n} className="flex justify-between gap-3">
                   <span>
-                    {i.cantidad} × {i.nombre}
+                    {i.tipo === "agregado" ? `+ ${i.cantidad} × ${i.nombre} en ${i.para}` : `${i.cantidad} × ${i.nombre}`}
                     {i.oferta ? <span className="block text-[12px] font-semibold text-lechuga-osc">{i.oferta}</span> : null}
                     {i.nota ? <span className="block text-[13px] text-tinta/70">{i.nota}</span> : null}
                   </span>
@@ -189,6 +209,11 @@ async function Contenido({ params, searchParams }: Props) {
               )}
             </p>
           </div>
+          {p.pagado_en && (
+            <Link href={`/pedido/${id}/comprobante${conEnlace ? `?t=${encodeURIComponent(t!)}` : ""}`} className="mt-4 inline-flex min-h-11 items-center font-semibold text-destaque underline underline-offset-4">
+              Ver o imprimir mi comprobante
+            </Link>
+          )}
           {telefono && p.estado !== "entregado" && p.estado !== "cancelado" && (
             <div className="mt-6 flex flex-wrap gap-3">
               <a

@@ -26,6 +26,14 @@ const nextConfig: NextConfig = {
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
       ],
     },
+    {
+      // La hoja que se imprime sola va en un marco dentro del mismo panel; de otro sitio, tampoco.
+      source: "/panel/imprimir/:id",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    },
   ],
   turbopack: {
     rules: {

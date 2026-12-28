@@ -4,6 +4,9 @@ import { fechaCorta, hhmm, horaDeChile, inicioDelDia, instanteDeChile, NEGOCIO, 
 export type Turno = { abre: number; cierra: number };
 export type Cierre = { desde: string; hasta: string; motivo: string };
 
+/** Los datos de la cuenta para quien paga por transferencia. */
+export type Transferencia = { activa: boolean; titular: string; rut: string; banco: string; tipo: string; numero: string; correo: string };
+
 /** Lo que el local cambia desde Panel → Local. */
 export type Ajustes = {
   /** De domingo (0) a sábado (6); null = ese día no abren. */
@@ -18,6 +21,11 @@ export type Ajustes = {
   rut: string;
   /** Cuánto tarda un pedido "para ahora", en minutos, para mostrarlo. */
   demora: { retiro: string; delivery: string };
+  /** Pedidos que aguanta la plancha en cada cuarto de hora. null = sin tope. */
+  tope: number | null;
+  /** Hora peak: minutos que se suman a la demora, hasta una hora. */
+  extra: { minutos: number; hasta: string } | null;
+  transferencia: Transferencia | null;
 };
 
 export const AJUSTES_BASE: Ajustes = {
@@ -29,6 +37,9 @@ export const AJUSTES_BASE: Ajustes = {
   razonSocial: "",
   rut: "",
   demora: { retiro: "20 a 30", delivery: "40 a 55" },
+  tope: null,
+  extra: null,
+  transferencia: null,
 };
 
 /* ----------------------------------------------------------------- horario */
@@ -144,6 +155,40 @@ export function revisarAgenda(a: Ajustes, fecha: string, minutos: number, ahora 
   if (a.pausa?.hasta && d < new Date(a.pausa.hasta)) return "A esa hora no estamos recibiendo pedidos. Elige una más tarde.";
   return null;
 }
+
+/* --------------------------------------------------------------- capacidad */
+
+const CUARTO = 15 * 60_000;
+/** Cuánto se puede correr un pedido "para ahora" antes de decirle a la persona que mejor agende. */
+const ESPERA_MAXIMA = 3;
+
+/** Cuántos pedidos tiene tomados cada cuarto de hora de la plancha (clave: instante ISO en que parte). */
+export type Ocupados = Record<string, number>;
+
+const bloque = (ms: number) => new Date(Math.floor(ms / CUARTO) * CUARTO).toISOString();
+/** El cuarto de hora de plancha que ocupa un agendado: se prepara un rato antes de su hora. */
+export const bloqueDeAgendado = (para: Date) => bloque(para.getTime() - NEGOCIO.prepararAntes * 60_000);
+
+const lleno = (a: Ajustes, ocupados: Ocupados, b: string) => a.tope !== null && (ocupados[b] ?? 0) >= a.tope;
+
+/** El primer cuarto de hora con espacio para un pedido "para ahora", y cuánto lo atrasa. Null: no hay en un buen rato. */
+export function bloqueParaAhora(a: Ajustes, ocupados: Ocupados, ahora = new Date()): { bloque: string; atraso: number } | null {
+  for (let i = 0; i <= ESPERA_MAXIMA; i++) {
+    const b = bloque(ahora.getTime() + i * CUARTO);
+    if (!lleno(a, ocupados, b)) return { bloque: b, atraso: i * 15 };
+  }
+  return null;
+}
+
+export function agendaConEspacio(a: Ajustes, ocupados: Ocupados, fecha: string, minutos: number) {
+  const d = instanteDeChile(fecha, minutos);
+  return !!d && !lleno(a, ocupados, bloqueDeAgendado(d));
+}
+
+export const extraVigente = (a: Ajustes, ahora = new Date()) => (a.extra && ahora < new Date(a.extra.hasta) ? a.extra.minutos : 0);
+
+/** "40 a 55" más la hora peak y el atraso por tope: "55 a 70". */
+export const demoraTexto = (a: Ajustes, ahora = new Date(), atraso = 0) => a.demora.delivery.replace(/\d+/g, (n) => String(Number(n) + extraVigente(a, ahora) + atraso));
 
 /* -------------------------------------------------------------------- pago */
 

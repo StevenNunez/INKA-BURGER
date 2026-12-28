@@ -17,6 +17,8 @@ export const NEGOCIO = {
   /** Un pedido agendado: con al menos esta anticipación y hasta estos días. */
   agendaMinimoMinutos: 60,
   agendaMaximoDias: 7,
+  /** Un agendado entra a la plancha (y se imprime) estos minutos antes de su hora. */
+  prepararAntes: 45,
   /** Cuánto dura el enlace de pago. Menos que la anticipación mínima de un agendado. */
   pagoMinutos: 30,
 } as const;

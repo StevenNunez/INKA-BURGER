@@ -6,6 +6,7 @@ import { exigirPersonal, veDemo } from "@/lib/panel";
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 import { todas } from "@/lib/todas";
 import { EsqueletoSeccion, Hoja } from "../../ui";
+import Invitar from "./Invitar";
 import Clientes, { type ClienteFila } from "./Clientes";
 
 export const metadata: Metadata = { title: "Clientes · Panel" };
@@ -57,6 +58,11 @@ async function cargar(demo: boolean) {
 
 async function Contenido() {
   const persona = await exigirPersonal(true);
-  const { filas } = await cargar(veDemo(persona));
-  return <Clientes clientes={filas} />;
+  const [{ filas }, { data: cupones }] = await Promise.all([cargar(veDemo(persona)), supabaseDeServicioObligatorio().from("cupones").select("codigo").eq("activo", true).order("creado")]);
+  return (
+    <>
+      <Clientes clientes={filas} />
+      <Invitar cupones={(cupones ?? []).map((c) => c.codigo as string)} />
+    </>
+  );
 }

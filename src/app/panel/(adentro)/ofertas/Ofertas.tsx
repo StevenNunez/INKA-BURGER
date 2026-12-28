@@ -22,7 +22,7 @@ export type CuponFila = {
   minimo: number;
   desde: string | null;
   hasta: string | null;
-  usos_max: number | null;
+  usos_max: number | null; por_cliente: number | null;
   usos: number;
   activo: boolean;
   pedidos: number;
@@ -494,6 +494,7 @@ function FormCupon({ c, onListo }: { c?: CuponFila; onListo: () => void }) {
     desde: c?.desde ?? "",
     hasta: c?.hasta ?? "",
     usos: c?.usos_max ? String(c.usos_max) : "",
+    porCliente: c ? (c.por_cliente ? String(c.por_cliente) : "") : "1",
   });
   const { pendiente, error, hecho, correr } = useAccion("panel/cupones/guardar");
   return (
@@ -530,6 +531,9 @@ function FormCupon({ c, onListo }: { c?: CuponFila; onListo: () => void }) {
         <Etiqueta texto="Máximo de usos" ayuda="Vacío = sin límite">
           <input value={f.usos} onChange={(e) => setF({ ...f, usos: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
         </Etiqueta>
+        <Etiqueta texto="Usos por persona" ayuda="Por teléfono o correo. Vacío = sin límite">
+          <input value={f.porCliente} onChange={(e) => setF({ ...f, porCliente: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
+        </Etiqueta>
       </div>
       <div className="flex items-center gap-3">
         <button
@@ -547,6 +551,7 @@ function FormCupon({ c, onListo }: { c?: CuponFila; onListo: () => void }) {
                   desde: f.desde || null,
                   hasta: f.hasta || null,
                   usos_max: Number(f.usos) || null,
+                  por_cliente: Number(f.porCliente) || null,
                   nuevo: !c,
                 }),
               onListo,

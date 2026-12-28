@@ -81,13 +81,15 @@ async function dispositivosDe(p: FilaAviso): Promise<Dispositivo[]> {
 }
 
 async function mandarPush(p: FilaAviso, t: Texto, ruta: string) {
+  if (!process.env.VAPID_PRIVATE_KEY) return;
+  await enviarPush(await dispositivosDe(p), { titulo: t.titulo, cuerpo: t.cuerpo, url: ruta, tag: `pedido-${p.id}` });
+}
+
+async function enviarPush(telefonos: Dispositivo[], aviso: { titulo: string; cuerpo: string; url: string; tag: string }) {
   const publica = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privada = process.env.VAPID_PRIVATE_KEY;
-  if (!publica || !privada) return;
-  const telefonos = await dispositivosDe(p);
-  if (!telefonos.length) return;
-
-  const mensaje = JSON.stringify({ titulo: t.titulo, cuerpo: t.cuerpo, url: ruta, tag: `pedido-${p.id}` });
+  if (!publica || !privada || !telefonos.length) return;
+  const mensaje = JSON.stringify(aviso);
   const muertos: string[] = [];
   await Promise.all(
     telefonos.map(async (d) => {
@@ -102,11 +104,28 @@ async function mandarPush(p: FilaAviso, t: Texto, ruta: string) {
         const codigo = (e as { statusCode?: number }).statusCode;
         // 404/410: desinstaló la app o quitó el permiso.
         if (codigo === 404 || codigo === 410) muertos.push(d.id);
-        else await anotarError({ origen: "servidor", donde: "avisos/push", error: e, detalle: { pedido: p.numero, codigo } });
+        else await anotarError({ origen: "servidor", donde: "avisos/push", error: e, detalle: { aviso: aviso.tag, codigo } });
       }
     }),
   );
   if (muertos.length) await supabaseDeServicioObligatorio().from("avisos_dispositivos").delete().in("id", muertos);
+}
+
+/** Suena en los teléfonos del equipo que lo activaron en el panel. Nunca lanza. Quien sale de `personal` deja de recibirlos. */
+export async function avisarEquipo(a: { titulo: string; cuerpo: string; tag: string }, demo: boolean): Promise<void> {
+  try {
+    if (!process.env.VAPID_PRIVATE_KEY) return;
+    const sb = supabaseDeServicioObligatorio();
+    const { data: personas, error } = await sb.from("personal").select("user_id, email");
+    if (error) throw error;
+    const ids = (personas ?? []).filter((x) => x.email.endsWith(".test") === demo).map((x) => x.user_id as string);
+    if (!ids.length) return;
+    const { data, error: e2 } = await sb.from("avisos_dispositivos").select("id, endpoint, p256dh, auth").eq("equipo", true).in("user_id", ids);
+    if (e2) throw e2;
+    await enviarPush((data ?? []) as Dispositivo[], { ...a, url: "/panel" });
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "avisos/equipo", error: e });
+  }
 }
 
 async function mandarCorreo(p: FilaAviso, t: Texto, url: string | null) {

@@ -34,7 +34,7 @@ async function Contenido() {
   const sb = supabaseDeServicioObligatorio();
   const [o, c, p, u] = await Promise.all([
     sb.from("ofertas").select("*").order("creado", { ascending: false }),
-    sb.from("cupones").select("codigo, tipo, valor, minimo, desde, hasta, usos_max, usos, activo").order("creado", { ascending: false }),
+    sb.from("cupones").select("codigo, tipo, valor, minimo, desde, hasta, usos_max, usos, activo, por_cliente").order("creado", { ascending: false }),
     sb.from("productos").select("id, nombre, precio, categoria, foto, destacado").eq("activo", true).order("categoria").order("orden"),
     // Lo que se descontó con cada cupón en pedidos pagados, para ver si rinde.
     sb.from("pedidos").select("cupon, descuento, total").eq("es_demo", demo).not("cupon", "is", null).not("estado", "in", "(pendiente_pago,cancelado)"),

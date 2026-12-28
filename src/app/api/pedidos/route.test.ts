@@ -3,11 +3,12 @@ import { baseFalsa } from "@/pruebas/base-falsa";
 
 const m = vi.hoisted(() => ({ base: null as unknown as ReturnType<typeof import("@/pruebas/base-falsa").baseFalsa>, preferencia: vi.fn(), carta: vi.fn(), revalidar: vi.fn(), mp: true, persona: null as null | { email: string }, calza: vi.fn() }));
 vi.mock("@/lib/direcciones", () => ({ calzaConElPunto: m.calza }));
+vi.mock("@/lib/avisos", () => ({ avisarCambio: vi.fn(), avisarEquipo: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidateTag: m.revalidar }));
 vi.mock("@/lib/carta", () => ({ leerCarta: m.carta }));
 vi.mock("@/lib/correo", () => ({ correoConfigurado: () => false, enviarCorreo: vi.fn(), sitio: () => "https://inka.test" }));
 vi.mock("@/lib/errores-servidor", () => ({ anotarError: vi.fn() }));
-vi.mock("@/lib/mercadopago", () => ({ mercadoPagoConfigurado: () => m.mp, crearPreferencia: m.preferencia, pagosDelPedido: vi.fn() }));
+vi.mock("@/lib/mercadopago", () => ({ mercadoPagoConfigurado: () => m.mp, crearPreferencia: m.preferencia, pagosDelPedido: vi.fn(), devolverPago: vi.fn() }));
 vi.mock("@/lib/cuenta", () => ({ clienteActual: async () => null }));
 vi.mock("@/lib/supabase/servidor", () => ({ supabaseDeServicioObligatorio: () => m.base.cliente, personalActual: async () => m.persona }));
 
@@ -40,6 +41,7 @@ beforeEach(() => {
       { id: "z4", nombre: "Lejos", detalle: "", hasta_km: 4, costo: 2990, orden: 1 },
       { id: "z2", nombre: "Cerca", detalle: "", hasta_km: 2, costo: 1990, orden: 2 },
     ],
+    agregados: [{ id: "tocino", nombre: "Tocino extra", precio: 1200, agotado: false }],
     // Un 2x1 flash que terminó hace un minuto.
     ofertas: [{ id: "f", nombre: "Flash", tipo: "2x1", producto_id: "criolla", desde: null, hasta: null, dias: null, hora_desde: null, hora_hasta: null, inicio: null, fin: "2026-12-22T23:00:00Z" }],
   });
@@ -121,4 +123,50 @@ it("si el punto no calza con la calle, el pedido entra marcado para revisar; si 
   await pedir(19970);
   await pedir(19970);
   expect(m.base.tablas.pedidos.map((p) => p.direccion_por_revisar)).toEqual([true, false]);
+});
+
+const ajustes = (x: object) => (m.base.tablas.ajustes_local = [{ id: 1, horario: Array(7).fill({ abre: 750, cierra: 1380 }), cierres: [], pausa: null, telefono: "", instagram: "", razon_social: "", rut: "", demora_retiro: "20", demora_delivery: "40 a 55", tope_pedidos: null, demora_extra: null, transferencia: null, ...x }]);
+const CUENTA = { activa: true, titular: "Inka", rut: "76.000.000-0", banco: "Estado", tipo: "Vista", numero: "1", correo: "" };
+
+it("los agregados se cobran al precio de la carta y quedan junto a su producto", async () => {
+  const con = (cantidad: number) => ({ items: [{ productoId: "criolla", cantidad: 1, agregados: [{ id: "tocino", cantidad, precio: 1 }] }] });
+  expect((await pedir(8990 + 2400 + 1990, con(2))).status).toBe(200);
+  expect(m.base.tablas.pedido_items).toContainEqual(expect.objectContaining({ tipo: "agregado", nombre: "Tocino extra", precio_unit: 1200, cantidad: 2, para: "Inka Criolla" }));
+  expect((await pedir(undefined, con(3))).status).toBe(400);
+});
+
+it("la transferencia se ofrece solo si el local la activó, y no pasa por Mercado Pago", async () => {
+  m.mp = false;
+  ajustes({});
+  expect(await (await pedir(19970, { medio: "transferencia" })).json()).toMatchObject({ campo: "medio" });
+  ajustes({ transferencia: CUENTA });
+  const r = await (await pedir(19970, { medio: "transferencia" })).json();
+  expect(r.pago).toBe(r.seguimiento);
+  expect(m.base.tablas.pedidos[0]).toMatchObject({ medio_pago: "transferencia", es_demo: false });
+  expect(m.base.tablas.pedidos[0]).not.toHaveProperty("mp_preference_id");
+  expect(m.preferencia).not.toHaveBeenCalled();
+});
+
+it("con la plancha llena el pedido pasa al cuarto de hora siguiente, y a tope no entra", async () => {
+  ajustes({ tope_pedidos: 1 });
+  const bloques = [];
+  for (let i = 0; i < 4; i++) {
+    expect((await pedir(19970)).status).toBe(200);
+    bloques.push(m.base.tablas.pedidos[i].bloque);
+    Object.assign(m.base.tablas.pedidos[i], { es_demo: false, estado: "pagado", creado_en: new Date().toISOString() });
+  }
+  expect(bloques).toEqual(["23:00", "23:15", "23:30", "23:45"].map((h) => `2026-12-22T${h}:00.000Z`));
+  expect(await (await pedir(19970)).json()).toMatchObject({ campo: "fecha", error: expect.stringContaining("a tope") });
+  // Uno cancelado deja su lugar.
+  m.base.tablas.pedidos[0].estado = "cancelado";
+  expect((await pedir(19970)).status).toBe(200);
+});
+
+it("un cupón de un uso por persona no sirve dos veces, aunque cambie el formato del teléfono", async () => {
+  m.base.tablas.cupones = [{ codigo: "INKA10", tipo: "porcentaje", valor: 10, minimo: 0, desde: null, hasta: null, usos_max: null, usos: 0, activo: true, por_cliente: 1 }];
+  const conCupon = (x: object = {}) => pedir(undefined, { cupon: "INKA10", ...x });
+  expect((await conCupon()).status).toBe(200);
+  m.base.tablas.pedidos[0].estado = "pagado";
+  expect(await (await conCupon({ telefono: "911111111" })).json()).toMatchObject({ campo: "cupon", error: expect.stringContaining("uno por persona") });
+  expect((await conCupon({ telefono: "+56922222222" })).status).toBe(200);
 });

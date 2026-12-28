@@ -3,19 +3,20 @@ import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { revalidateTag } from "next/cache";
-import { avisarCambio } from "./avisos";
+import { avisarCambio, avisarEquipo } from "./avisos";
 import { leerCarta } from "./carta";
 import { correoConfigurado, enviarCorreo, sitio } from "./correo";
 import { direccionCompleta, distanciaAlLocal, kmTexto, paraQuien, tieneNumero, zonaPara } from "./despacho";
 import { pesos } from "./dinero";
 import { anotarError } from "./errores-servidor";
-import { mercadoPagoConfigurado, pagosDelPedido, type PagoMP } from "./mercadopago";
+import { devolverPago, mercadoPagoConfigurado, pagosDelPedido, type PagoMP } from "./mercadopago";
 import { cobrar, momentoDeChile } from "./ofertas";
 import { leerAjustes } from "./ajustes";
-import { abiertoAhora, revisarAgenda, textoEstado } from "./local";
+import { abiertoAhora, bloqueDeAgendado, bloqueParaAhora, agendaConEspacio, revisarAgenda, textoEstado, type Ocupados } from "./local";
 import { fechaLarga, instanteDeChile, NEGOCIO } from "./negocio";
 import { supabaseDeServicioObligatorio } from "./supabase/servidor";
-import { PAGO_SIMULADO, type EstadoPedido } from "./tipos";
+import { todas } from "./todas";
+import { AGREGADOS_POR_UNIDAD, PAGO_SIMULADO, type EstadoPedido, type MedioPago } from "./tipos";
 
 /* ------------------------------------------------------------------ entrada */
 
@@ -46,7 +47,7 @@ export const EsquemaPedido = z
     salsaIncluida: z.string().min(1, "Elige tu salsa de regalo."),
     notas: z.string().trim().max(300).optional(),
     items: z
-      .array(z.object({ productoId: z.string(), cantidad: z.number().int().min(1).max(20), nota: z.string().trim().max(140).optional() }))
+      .array(z.object({ productoId: z.string(), cantidad: z.number().int().min(1).max(20), nota: z.string().trim().max(140).optional(), agregados: z.array(z.object({ id: z.string(), cantidad: z.number().int().min(1).max(40) })).max(15).default([]) }))
       .min(1, "Tu pedido está vacío.")
       .max(30),
     extras: z.array(z.object({ salsaId: z.string(), cantidad: z.number().int().min(1).max(10) })).max(10).default([]),
@@ -57,6 +58,7 @@ export const EsquemaPedido = z
       .optional()
       .transform((c) => (c ? c.toUpperCase() : undefined)),
     aceptaPublicidad: z.boolean().default(false),
+    medio: z.enum(["mercadopago", "transferencia"]).default("mercadopago"),
     /** El total que la persona vio en pantalla: si no es el que se va a cobrar, se le avisa antes de pagar. */
     totalEsperado: z.number().int().optional(),
   })
@@ -100,27 +102,73 @@ export const urlSeguimiento = (id: string, token: string) => `${sitio()}/pedido/
 /* ------------------------------------------------------------------ armar */
 
 export type LineaPedido = {
-  tipo: "producto" | "salsa_extra";
+  tipo: "producto" | "salsa_extra" | "agregado";
   ref_id: string;
   nombre: string;
   precio_unit: number;
   cantidad: number;
   nota?: string;
   oferta?: string;
+  /** Agregados: a qué producto va. */
+  para?: string;
 };
 
-type Cupon = { codigo: string; tipo: "porcentaje" | "monto"; valor: number; minimo: number; desde: string | null; hasta: string | null; usos_max: number | null; usos: number; activo: boolean };
+/**
+ * La llave del código QR de la bolsa. Es otra que la del cliente: quien reparte puede marcar la entrega, pero no ver el pago.
+ */
+export const tokenDeEntrega = (id: string) =>
+  createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY ?? "")
+    .update(`entrega:${id}`)
+    .digest("base64url")
+    .slice(0, 24);
+export function entregaValida(id: string, token: string | undefined) {
+  const a = Buffer.from(token ?? "");
+  const b = Buffer.from(tokenDeEntrega(id));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+type Cupon = { codigo: string; tipo: "porcentaje" | "monto"; valor: number; minimo: number; desde: string | null; hasta: string | null; usos_max: number | null; usos: number; activo: boolean; por_cliente: number | null };
 
 /** Revisa un cupón contra el subtotal. Devuelve el descuento o lanza el motivo por el que no sirve. */
-export async function aplicarCupon(codigo: string, subtotal: number, fecha = momentoDeChile().fecha) {
+export async function aplicarCupon(codigo: string, subtotal: number, fecha = momentoDeChile().fecha, quien?: { telefono: string; email?: string }) {
   const { data: c } = await supabaseDeServicioObligatorio().from("cupones").select("*").eq("codigo", codigo.toUpperCase()).maybeSingle<Cupon>();
   if (!c || !c.activo) throw new ErrorDePedido("Ese código no existe o ya no está activo.", "cupon");
   if (c.desde && fecha < c.desde) throw new ErrorDePedido("Ese código todavía no empieza a regir.", "cupon");
   if (c.hasta && fecha > c.hasta) throw new ErrorDePedido("Ese código ya venció.", "cupon");
   if (c.usos_max !== null && c.usos >= c.usos_max) throw new ErrorDePedido("Ese código ya se usó todas las veces que se podía.", "cupon");
   if (subtotal < c.minimo) throw new ErrorDePedido(`Ese código pide una compra mínima de ${pesos(c.minimo)}.`, "cupon");
+  if (c.por_cliente !== null && c.por_cliente !== undefined && quien) {
+    const usos = await usosDelCupon(c.codigo, quien);
+    if (usos >= c.por_cliente) throw new ErrorDePedido(c.por_cliente === 1 ? "Ya usaste ese código: es uno por persona." : `Ya usaste ese código ${usos} veces, que es el máximo por persona.`, "cupon");
+  }
   const descuento = Math.min(subtotal, c.tipo === "porcentaje" ? Math.round((subtotal * c.valor) / 100) : c.valor);
   return { codigo: c.codigo, descuento, texto: c.tipo === "porcentaje" ? `${c.valor}% de descuento` : `${pesos(c.valor)} de descuento` };
+}
+
+/** Cuántas veces usó el cupón esta persona, por su teléfono o su correo. */
+async function usosDelCupon(codigo: string, quien: { telefono: string; email?: string }) {
+  const { data, error } = await todas((a, b) => supabaseDeServicioObligatorio().from("pedidos").select("telefono, email").eq("cupon", codigo).not("estado", "in", "(pendiente_pago,cancelado)").order("id").range(a, b));
+  if (error) throw error;
+  const nueve = (t: string) => t.replace(/\D/g, "").slice(-9);
+  return (data ?? []).filter((p) => nueve(p.telefono) === nueve(quien.telefono) || (!!quien.email && p.email === quien.email)).length;
+}
+
+/** Los pedidos que ya tiene tomados cada cuarto de hora. Uno sin pagar guarda su lugar una hora. */
+export async function leerOcupados(demo = false): Promise<Ocupados> {
+  const { data, error } = await supabaseDeServicioObligatorio()
+    .from("pedidos")
+    .select("bloque, estado, creado_en")
+    .eq("es_demo", demo)
+    .gte("bloque", new Date(Date.now() - 3600_000).toISOString())
+    .not("estado", "in", "(cancelado)");
+  if (error) throw error;
+  const ocupados: Ocupados = {};
+  for (const p of data ?? []) {
+    if (p.estado === "pendiente_pago" && Date.now() - Date.parse(p.creado_en) > 3600_000) continue;
+    const b = new Date(p.bloque).toISOString();
+    ocupados[b] = (ocupados[b] ?? 0) + 1;
+  }
+  return ocupados;
 }
 
 /** ¿Alcanzan los insumos para todo el pedido? Lanza qué producto no se puede preparar. */
@@ -145,7 +193,7 @@ async function revisarStock(lineas: LineaPedido[], salsaIncluida: string) {
     return ok;
   };
   for (const l of lineas) {
-    const tipo = l.tipo === "producto" ? "producto" : "salsa";
+    const tipo = l.tipo === "salsa_extra" ? "salsa" : l.tipo;
     let ok = usar(tipo, l.ref_id, l.cantidad);
     if (tipo === "producto") for (const m of (c.data ?? []).filter((x) => x.combo_id === l.ref_id)) ok = usar("producto", m.producto_id, l.cantidad * m.cantidad) && ok;
     if (!ok) throw new ErrorDePedido(`No nos alcanza para preparar ${l.cantidad} × ${l.nombre.replace(/ \(2x1\)$/, "")}. Baja la cantidad o elige otra cosa.`);
@@ -154,8 +202,9 @@ async function revisarStock(lineas: LineaPedido[], salsaIncluida: string) {
 }
 
 /** Precios y nombres salen SIEMPRE de la carta en la base, nunca de lo que manda el navegador. */
-export async function armarPedido(p: EntradaPedido) {
-  const [carta, ajustes] = await Promise.all([leerCarta(), leerAjustes()]);
+export async function armarPedido(p: EntradaPedido, demo = false) {
+  const [carta, ajustes, ocupados] = await Promise.all([leerCarta(), leerAjustes(), leerOcupados(demo)]);
+  const agregados = new Map(carta.agregados.map((x) => [x.id, x]));
   const productos = new Map(carta.productos.map((x) => [x.id, x]));
   const salsas = new Map(carta.salsas.map((x) => [x.id, x]));
   const momento = momentoDeChile();
@@ -168,6 +217,12 @@ export async function armarPedido(p: EntradaPedido) {
     const c = cobrar(prod, i.cantidad, carta.ofertas, momento);
     lineas.push({ tipo: "producto", ref_id: prod.id, nombre: prod.nombre, precio_unit: c.precioUnit, cantidad: c.cantidadPagada, nota: i.nota || undefined, oferta: c.oferta ?? undefined });
     if (c.gratis) lineas.push({ tipo: "producto", ref_id: prod.id, nombre: `${prod.nombre} (2x1)`, precio_unit: 0, cantidad: c.gratis, nota: i.nota || undefined, oferta: c.oferta ?? undefined });
+    for (const g of i.agregados) {
+      const a = agregados.get(g.id);
+      if (!a || a.agotado) throw new ErrorDePedido("Uno de los agregados ya no está disponible. Quítalo para seguir.");
+      if (g.cantidad > i.cantidad * AGREGADOS_POR_UNIDAD) throw new ErrorDePedido(`Son demasiados agregados de ${a.nombre} para ${prod.nombre}.`);
+      lineas.push({ tipo: "agregado", ref_id: a.id, nombre: a.nombre, precio_unit: a.precio, cantidad: g.cantidad, para: prod.nombre });
+    }
   }
   for (const e of p.extras) {
     const s = salsas.get(e.salsaId);
@@ -186,20 +241,26 @@ export async function armarPedido(p: EntradaPedido) {
   const costoDespacho = zona.costo;
 
   let agendadoPara: Date | null = null;
+  let bloque: string;
   if (p.cuando === "agendado") {
     const problema = revisarAgenda(ajustes, p.fecha!, p.minutos!);
     if (problema) throw new ErrorDePedido(problema, "fecha");
-    agendadoPara = instanteDeChile(p.fecha!, p.minutos!);
-  } else if (!abiertoAhora(ajustes)) {
-    throw new ErrorDePedido(`${textoEstado(ajustes).texto}.`, "fecha");
+    if (!agendaConEspacio(ajustes, ocupados, p.fecha!, p.minutos!)) throw new ErrorDePedido("Esa hora se acaba de llenar. Elige otra, por favor.", "fecha");
+    agendadoPara = instanteDeChile(p.fecha!, p.minutos!)!;
+    bloque = bloqueDeAgendado(agendadoPara);
+  } else {
+    if (!abiertoAhora(ajustes)) throw new ErrorDePedido(`${textoEstado(ajustes).texto}.`, "fecha");
+    const libre = bloqueParaAhora(ajustes, ocupados);
+    if (!libre) throw new ErrorDePedido("Estamos a tope en este momento. Agenda tu pedido para un poco más tarde.", "fecha");
+    bloque = libre.bloque;
   }
 
   const subtotal = lineas.reduce((s, l) => s + l.precio_unit * l.cantidad, 0);
-  const cupon = p.cupon ? await aplicarCupon(p.cupon, subtotal, momento.fecha) : null;
+  const cupon = p.cupon ? await aplicarCupon(p.cupon, subtotal, momento.fecha, p) : null;
   const descuento = cupon?.descuento ?? 0;
   const total = subtotal - descuento + costoDespacho;
   if (total <= 0) throw new ErrorDePedido("El total del pedido no puede quedar en cero.", "cupon");
-  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, zonaId: zona.id, km, total, agendadoPara, salsas, ajustes };
+  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, zonaId: zona.id, km, total, agendadoPara, bloque, salsas, ajustes };
 }
 
 /* ------------------------------------------------------------------ pago */
@@ -227,6 +288,7 @@ type FilaPedido = {
   token_hash: string;
   mp_payment_id: string | null;
   mp_preference_id: string | null;
+  medio_pago?: MedioPago;
   avisado: boolean;
   es_demo: boolean;
 };
@@ -271,7 +333,11 @@ export async function confirmarPago(pedidoId: string, pagoConocido?: PagoMP): Pr
   if (error) throw error;
   if (marcado) {
     await alPagarse(pedidoId);
-    await Promise.all([avisarPedidoPagado(pedidoId), avisarCambio(pedidoId, "pagado")]);
+    await Promise.all([
+      avisarPedidoPagado(pedidoId),
+      avisarCambio(pedidoId, "pagado"),
+      avisarEquipo({ titulo: `Pedido nuevo #${pedido.numero} 🔔`, cuerpo: `${paraQuien(pedido)} · ${pesos(pedido.total)}${pedido.agendado_para ? ` · para el ${fechaLarga(pedido.agendado_para)}` : ""}`, tag: `equipo-${pedidoId}` }, pedido.es_demo),
+    ]);
     return "pagado";
   }
   // Otro proceso lo movió recién: o ya lo marcó pagado con este mismo pago, o el local lo canceló.
@@ -280,12 +346,13 @@ export async function confirmarPago(pedidoId: string, pagoConocido?: PagoMP): Pr
   return ahora?.estado ?? null;
 }
 
-type Motivo = "cancelado" | "duplicado" | "monto" | "devuelto";
+type Motivo = "cancelado" | "duplicado" | "monto" | "devuelto" | "devolver";
 
 const QUE_PASO: Record<Motivo, { titulo: string; hacer: string }> = {
   cancelado: { titulo: "Pagaron un pedido cancelado", hacer: "La plata entró, pero el pedido ya estaba cancelado. Devuélvela desde Mercado Pago o llama al cliente para prepararlo igual." },
   duplicado: { titulo: "Pagaron dos veces el mismo pedido", hacer: "Este es un segundo pago. Devuélvelo desde Mercado Pago." },
   monto: { titulo: "Llegó un pago por otro monto", hacer: "No coincide con el total, así que el pedido no se marcó pagado. Revísalo en Mercado Pago y contacta al cliente." },
+  devolver: { titulo: "Falta devolver la plata", hacer: "El pedido se canceló y la devolución no salió sola. Hazla a mano (en Mercado Pago, o por transferencia si pagó así) y márcala como resuelta en el panel." },
   devuelto: { titulo: "Se devolvió o reclamaron un pago", hacer: "Mercado Pago ya no tiene este pago a tu favor. Si el pedido no ha salido, no lo despaches sin revisarlo." },
 };
 
@@ -302,6 +369,7 @@ async function revisarPagoTardio(pedido: FilaPedido, pago: PagoMP) {
       // Se devolvió el que estaba por revisar: queda resuelto solo.
       await supabaseDeServicioObligatorio().from("pagos_por_revisar").update({ resuelto: true, resuelto_en: new Date().toISOString() }).eq("mp_payment_id", String(pago.id)).eq("resuelto", false);
     } else if (pedido.estado !== "cancelado") await anotarPagoPorRevisar(pedido, pago, "devuelto");
+    else await supabaseDeServicioObligatorio().from("pagos_por_revisar").update({ resuelto: true, resuelto_en: new Date().toISOString() }).eq("clave", `${pago.id}:devolver`);
   }
 }
 
@@ -332,6 +400,53 @@ async function anotarPagoPorRevisar(pedido: FilaPedido, pago: PagoMP, motivo: Mo
     });
   } catch (e) {
     await anotarError({ origen: "servidor", donde: "pago/por-revisar/correo", error: e, detalle: { pedido: pedido.numero } });
+  }
+}
+
+/**
+ * Devuelve la plata de un pedido recién cancelado. Con Mercado Pago sale sola; si falla, o si pagó por
+ * transferencia, queda en "pagos por revisar". Una compra de prueba no tiene nada que devolver.
+ */
+export async function devolverPlata(pedidoId: string): Promise<"devuelto" | "a-mano" | "nada"> {
+  const sb = supabaseDeServicioObligatorio();
+  const { data: p } = await sb.from("pedidos").select("*").eq("id", pedidoId).maybeSingle<FilaPedido>();
+  if (!p?.mp_payment_id || p.mp_preference_id === PAGO_SIMULADO) return "nada";
+  if (p.medio_pago !== "transferencia" && mercadoPagoConfigurado()) {
+    try {
+      await devolverPago(p.mp_payment_id);
+      await sb.from("pedidos").update({ reembolsado_en: new Date().toISOString() }).eq("id", pedidoId);
+      return "devuelto";
+    } catch (e) {
+      await anotarError({ origen: "servidor", donde: "pago/devolver", error: e, detalle: { pedido: p.numero } });
+    }
+  }
+  await anotarPagoPorRevisar(p, { id: p.mp_payment_id, status: "approved", status_detail: "", external_reference: p.id, transaction_amount: p.total, currency_id: "CLP", date_approved: null }, "devolver");
+  return "a-mano";
+}
+
+/** El local vio la plata en su cuenta: desde aquí sigue el mismo camino que un pago con tarjeta. */
+export async function confirmarTransferencia(pedidoId: string, total: number) {
+  return confirmarPago(pedidoId, { id: `transferencia-${pedidoId}`, status: "approved", status_detail: "", external_reference: pedidoId, transaction_amount: total, currency_id: "CLP", date_approved: null });
+}
+
+/** Alguien dijo que va a transferir: el local tiene que mirar su cuenta. */
+export async function avisarTransferencia(p: { id: string; numero: number; total: number; nombre: string; telefono: string; email: string | null; es_demo: boolean }) {
+  await avisarEquipo({ titulo: `Transferencia por confirmar · #${p.numero}`, cuerpo: `${p.nombre} · ${pesos(p.total)}. Revisa la cuenta y confírmala en el panel.`, tag: `equipo-${p.id}` }, p.es_demo);
+  if (p.es_demo || !correoConfigurado()) return;
+  try {
+    await enviarCorreo({
+      para: PEDIDOS_A(),
+      asunto: `Transferencia por confirmar · Pedido #${p.numero} · ${pesos(p.total)}`,
+      vistaPrevia: `${p.nombre} dice que ya transfirió`,
+      subtitulo: `Pedido #${p.numero}`,
+      titulo: "Revisa si llegó la transferencia",
+      resumen: [["Monto", pesos(p.total)], ["Cliente", `${p.nombre} · ${p.telefono}`]],
+      mensaje: "Mira tu cuenta del banco. Si la plata llegó, confírmala en el panel: recién ahí el pedido entra a la plancha y le llega su comprobante al cliente.",
+      boton: { texto: "Abrir el panel", url: `${sitio()}/panel` },
+      responderA: p.email ?? undefined,
+    });
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "pedido/aviso-transferencia", error: e, detalle: { pedido: p.numero } });
   }
 }
 
@@ -367,11 +482,11 @@ async function avisarPedidoPagado(pedidoId: string) {
   const sb = supabaseDeServicioObligatorio();
   const { data: p } = await sb.from("pedidos").update({ avisado: true }).eq("id", pedidoId).eq("avisado", false).eq("es_demo", false).select("*").maybeSingle<FilaPedido>();
   if (!p) return;
-  const { data: items } = await sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota").eq("pedido_id", pedidoId).order("id");
+  const { data: items } = await sb.from("pedido_items").select("nombre, precio_unit, cantidad, nota, tipo, para").eq("pedido_id", pedidoId).order("id");
   const { data: salsa } = await sb.from("salsas").select("nombre").eq("id", p.salsa_incluida).maybeSingle();
 
   const lineas: [string, string][] = [
-    ...(items ?? []).map((i) => [`${i.cantidad} × ${i.nombre}${i.nota ? ` (${i.nota})` : ""}`, pesos(i.precio_unit * i.cantidad)] as [string, string]),
+    ...(items ?? []).map((i) => [`${i.tipo === "agregado" ? `+ ${i.cantidad} × ${i.nombre} en ${i.para}` : `${i.cantidad} × ${i.nombre}`}${i.nota ? ` (${i.nota})` : ""}`, pesos(i.precio_unit * i.cantidad)] as [string, string]),
     [`1 × Salsa de regalo: ${salsa?.nombre ?? p.salsa_incluida}`, pesos(0)],
     ...(p.descuento ? [[`Descuento${p.cupon ? ` (${p.cupon})` : ""}`, `−${pesos(p.descuento)}`] as [string, string]] : []),
     ...(p.costo_despacho ? [["Despacho", pesos(p.costo_despacho)] as [string, string]] : []),
@@ -397,7 +512,7 @@ async function avisarPedidoPagado(pedidoId: string) {
       lineas,
       mensaje: prueba
         ? "El pago fue simulado: no entró plata y no hay que prepararlo. Sirve para recorrer el panel; al terminar, bórralo ahí mismo."
-        : "Ya está pagado con Mercado Pago. Cámbialo de estado desde el panel a medida que avanza.",
+        : `Ya está pagado ${p.medio_pago === "transferencia" ? "por transferencia" : "con Mercado Pago"}. Cámbialo de estado desde el panel a medida que avanza.`,
       boton: { texto: "Abrir el panel", url: `${sitio()}/panel` },
       responderA: p.email ?? undefined,
     });
@@ -418,9 +533,9 @@ async function avisarPedidoPagado(pedidoId: string) {
         vistaPrevia: `Ya lo tenemos. ${p.cuando === "agendado" ? `Lo preparamos para ${cuando}.` : "Ya va a la plancha."}`,
         subtitulo: `Pedido #${p.numero}`,
         titulo: `¡Listo, ${p.apodo || p.nombre.split(" ")[0]}! Ya lo tenemos.`,
-        resumen,
+        resumen: [...resumen, ["Pago", `${p.medio_pago === "transferencia" ? "Transferencia recibida" : "Mercado Pago, aprobado"} · ${pesos(p.total)}`]],
         lineas,
-        mensaje: `${conEnlace ? "Con el botón puedes ver en qué va tu pedido cuando quieras. " : ""}Si necesitas algo, responde este correo.`,
+        mensaje: `${conEnlace ? "Con el botón puedes ver en qué va tu pedido y tu comprobante cuando quieras. " : ""}${p.medio_pago === "transferencia" ? "Este correo es tu comprobante de compra; no es una boleta tributaria. " : ""}Si necesitas algo, responde este correo.`,
         boton: conEnlace ? { texto: "Ver mi pedido", url: urlSeguimiento(p.id, token) } : undefined,
         responderA: PEDIDOS_A(),
       });
@@ -436,7 +551,7 @@ let ultimaLimpieza = 0;
 /**
  * Borra los pedidos que nunca se pagaron: guardan nombre, teléfono y dirección sin motivo.
  * Una semana deja margen de sobra: el enlace de pago dura 30 minutos y un pago en revisión, un par de días.
- * No toca los de la demo ni los que tienen un pago por revisar. Lo llama el panel, como mucho una vez por hora.
+ * No toca los de la demo, los que tienen un pago por revisar ni los que avisaron una transferencia que nadie ha confirmado. Lo llama el panel, como mucho una vez por hora.
  */
 export async function limpiarSinPagar() {
   if (Date.now() - ultimaLimpieza < 3600_000) return;
@@ -445,13 +560,13 @@ export async function limpiarSinPagar() {
     const sb = supabaseDeServicioObligatorio();
     const { data, error } = await sb
       .from("pedidos")
-      .select("id, pagos_por_revisar(clave)")
+      .select("id, transferencia_avisada_en, pagos_por_revisar(clave)")
       .eq("estado", "pendiente_pago")
       .eq("es_demo", false)
       .lt("creado_en", new Date(Date.now() - DIAS_SIN_PAGAR * 86_400_000).toISOString())
       .limit(200);
     if (error) throw error;
-    const ids = (data ?? []).filter((p) => !p.pagos_por_revisar?.length).map((p) => p.id);
+    const ids = (data ?? []).filter((p) => !p.pagos_por_revisar?.length && !p.transferencia_avisada_en).map((p) => p.id);
     if (!ids.length) return;
     const { error: e2 } = await sb.from("pedidos").delete().in("id", ids).eq("estado", "pendiente_pago");
     if (e2) throw e2;
