@@ -6,6 +6,7 @@ import { revalidateTag } from "next/cache";
 import { avisarCambio } from "./avisos";
 import { leerCarta } from "./carta";
 import { correoConfigurado, enviarCorreo, sitio } from "./correo";
+import { direccionCompleta, distanciaAlLocal, kmTexto, paraQuien, tieneNumero, zonaPara } from "./despacho";
 import { pesos } from "./dinero";
 import { anotarError } from "./errores-servidor";
 import { mercadoPagoConfigurado, pagosDelPedido, type PagoMP } from "./mercadopago";
@@ -33,9 +34,12 @@ export const EsquemaPedido = z
       .optional()
       .transform((e) => (e ? e.toLowerCase() : undefined))
       .pipe(z.string().email("Ese correo no se ve bien.").optional()),
-    entrega: z.enum(["delivery", "retiro"]),
-    zonaId: z.string().optional(),
-    direccion: z.string().trim().max(200).optional(),
+    /** El nombre que va escrito en el empaque. Vacío: se usa el nombre. */
+    apodo: z.string().trim().max(30).optional(),
+    direccion: z.string().trim().min(5, "Escribe la dirección de entrega.").max(120).refine(tieneNumero, "Falta el número de la casa. Si no tiene, escribe s/n."),
+    direccionDetalle: z.string().trim().max(120).optional(),
+    lat: z.number({ error: "Ubica tu dirección en el mapa." }).min(-90).max(90),
+    lon: z.number({ error: "Ubica tu dirección en el mapa." }).min(-180).max(180),
     cuando: z.enum(["ahora", "agendado"]),
     fecha: z.string().optional(),
     minutos: z.number().int().min(0).max(1439).optional(),
@@ -57,10 +61,6 @@ export const EsquemaPedido = z
     totalEsperado: z.number().int().optional(),
   })
   .superRefine((p, ctx) => {
-    if (p.entrega === "delivery") {
-      if (!p.zonaId) ctx.addIssue({ code: "custom", path: ["zonaId"], message: "Elige tu zona de despacho." });
-      if (!p.direccion || p.direccion.length < 5) ctx.addIssue({ code: "custom", path: ["direccion"], message: "Escribe la dirección de entrega." });
-    }
     if (p.cuando === "agendado" && (!p.fecha || p.minutos === undefined))
       ctx.addIssue({ code: "custom", path: ["fecha"], message: "Elige el día y la hora." });
   });
@@ -179,12 +179,11 @@ export async function armarPedido(p: EntradaPedido) {
   if (incluida.agotado) throw new ErrorDePedido("Se nos acabó esa salsa. Elige otra de regalo.", "salsaIncluida");
   await revisarStock(lineas, p.salsaIncluida);
 
-  let costoDespacho = 0;
-  if (p.entrega === "delivery") {
-    const zona = carta.zonas.find((z) => z.id === p.zonaId);
-    if (!zona) throw new ErrorDePedido("Elige una zona de despacho válida.", "zonaId");
-    costoDespacho = zona.costo;
-  }
+  // El despacho sale de la distancia al local, nunca de algo que elija el navegador.
+  const km = distanciaAlLocal(p);
+  const zona = zonaPara(carta.zonas, km);
+  if (!zona) throw new ErrorDePedido(`Todavía no llegamos a esa dirección: queda a ${kmTexto(km)} del local.`, "direccion");
+  const costoDespacho = zona.costo;
 
   let agendadoPara: Date | null = null;
   if (p.cuando === "agendado") {
@@ -200,7 +199,7 @@ export async function armarPedido(p: EntradaPedido) {
   const descuento = cupon?.descuento ?? 0;
   const total = subtotal - descuento + costoDespacho;
   if (total <= 0) throw new ErrorDePedido("El total del pedido no puede quedar en cero.", "cupon");
-  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, total, agendadoPara, salsas, ajustes };
+  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, zonaId: zona.id, km, total, agendadoPara, salsas, ajustes };
 }
 
 /* ------------------------------------------------------------------ pago */
@@ -209,10 +208,12 @@ type FilaPedido = {
   id: string;
   numero: number;
   nombre: string;
+  apodo?: string | null;
   telefono: string;
   email: string | null;
   entrega: "delivery" | "retiro";
   direccion: string | null;
+  direccion_detalle?: string | null;
   cuando: "ahora" | "agendado";
   agendado_para: string | null;
   salsa_incluida: string;
@@ -377,7 +378,7 @@ async function avisarPedidoPagado(pedidoId: string) {
     ["Total pagado", pesos(p.total)],
   ];
   const cuando = p.cuando === "agendado" && p.agendado_para ? fechaLarga(p.agendado_para) : "Lo antes posible";
-  const entrega = p.entrega === "delivery" ? `Delivery a ${p.direccion}` : `Retiro en ${NEGOCIO.direccion}`;
+  const entrega = p.entrega === "delivery" ? direccionCompleta(p) : `Retiro en ${NEGOCIO.direccion}`;
   const resumen: [string, string][] = [
     ["Pedido", `#${p.numero}`],
     ["Entrega", entrega],
@@ -388,11 +389,11 @@ async function avisarPedidoPagado(pedidoId: string) {
   try {
     await enviarCorreo({
       para: PEDIDOS_A(),
-      asunto: `${prueba ? "[PRUEBA] " : ""}Pedido pagado #${p.numero} · ${pesos(p.total)} · ${p.entrega === "delivery" ? "Delivery" : "Retiro"}`,
+      asunto: `${prueba ? "[PRUEBA] " : ""}Pedido pagado #${p.numero} · ${pesos(p.total)}`,
       vistaPrevia: `${p.nombre} · ${cuando}`,
       subtitulo: `Pedido #${p.numero}`,
       titulo: prueba ? "Compra de prueba" : "Entró un pedido pagado",
-      resumen: [...resumen, ["Cliente", `${p.nombre} · ${p.telefono}`], ...(p.notas ? [["Notas", p.notas] as [string, string]] : [])],
+      resumen: [...resumen, ["En el empaque", paraQuien(p)], ["Cliente", `${p.nombre} · ${p.telefono}`], ...(p.notas ? [["Notas", p.notas] as [string, string]] : [])],
       lineas,
       mensaje: prueba
         ? "El pago fue simulado: no entró plata y no hay que prepararlo. Sirve para recorrer el panel; al terminar, bórralo ahí mismo."
@@ -416,7 +417,7 @@ async function avisarPedidoPagado(pedidoId: string) {
         asunto: `¡Tu pedido #${p.numero} está pagado! 🍔`,
         vistaPrevia: `Ya lo tenemos. ${p.cuando === "agendado" ? `Lo preparamos para ${cuando}.` : "Ya va a la plancha."}`,
         subtitulo: `Pedido #${p.numero}`,
-        titulo: `¡Listo, ${p.nombre.split(" ")[0]}! Ya lo tenemos.`,
+        titulo: `¡Listo, ${p.apodo || p.nombre.split(" ")[0]}! Ya lo tenemos.`,
         resumen,
         lineas,
         mensaje: `${conEnlace ? "Con el botón puedes ver en qué va tu pedido cuando quieras. " : ""}Si necesitas algo, responde este correo.`,

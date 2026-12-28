@@ -10,8 +10,8 @@ export default function Privacidad() {
       <QuienResponde />
       <h2>Qué te pedimos y para qué</h2>
       <ul>
-        <li><b>Nombre y teléfono:</b> para preparar tu pedido y ubicarte si hay un problema.</li>
-        <li><b>Dirección, solo si pides delivery:</b> para llevarte el pedido.</li>
+        <li><b>Nombre, apodo y teléfono:</b> para marcar el empaque, preparar tu pedido y ubicarte si hay un problema.</li>
+        <li><b>Dirección y su punto en el mapa:</b> para calcular el despacho y llevarte el pedido. Tu ubicación solo se usa si tocas «Usar mi ubicación».</li>
         <li><b>Correo, si quieres dejarlo:</b> para mandarte la confirmación y el enlace de seguimiento.</li>
         <li><b>Tu cuenta, si creas una:</b> tu correo, nombre y teléfono, para mostrarte tus pedidos. No usa clave: entras con un código.</li>
         <li><b>Avisos en el teléfono, si los activas:</b> una dirección que entrega tu navegador, solo para notificarte de tus pedidos. Los apagas cuando quieras en Mis pedidos.</li>
@@ -23,7 +23,7 @@ export default function Privacidad() {
       <h2>Tu tarjeta</h2>
       <p>Pagas en Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta: solo recibimos la confirmación del pago, su monto y su número.</p>
       <h2>Con quién se comparten</h2>
-      <p>No vendemos tus datos. Los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
+      <p>No vendemos tus datos. Los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo), OpenStreetMap y Photon (mapa y búsqueda de la dirección, sin tu nombre ni tu teléfono) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
       <h2>Cuánto los guardamos</h2>
       <p>Los pedidos que nunca se pagaron se borran a los pocos días. Los pagados quedan como registro de ventas del local.</p>
       <h2>Lo que queda en tu teléfono o computador</h2>

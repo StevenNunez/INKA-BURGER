@@ -5,7 +5,7 @@ import { obtenerAjustes } from "@/lib/ajustes";
 import { horarioTexto } from "@/lib/local";
 import { NEGOCIO } from "@/lib/negocio";
 
-export const metadata: Metadata = { title: "Términos", description: "Cómo funciona pedir en Inka Burger: precios, pago, delivery, retiro y qué pasa si algo sale mal." };
+export const metadata: Metadata = { title: "Términos", description: "Cómo funciona pedir en Inka Burger: precios, pago, delivery y qué pasa si algo sale mal." };
 
 export default async function Terminos() {
   const ajustes = await obtenerAjustes();
@@ -14,11 +14,11 @@ export default async function Terminos() {
       <h2>Quién te vende</h2>
       <QuienResponde />
       <h2>Precios y ofertas</h2>
-      <p>Los precios están en pesos chilenos e incluyen IVA. El despacho se cobra aparte según tu zona, y lo ves antes de pagar. Las ofertas valen en los días y horas que se indican y no se suman entre ellas. Si un precio cambia mientras armas tu pedido, te mostramos el nuevo total antes de cobrarte.</p>
+      <p>Los precios están en pesos chilenos e incluyen IVA. El despacho se cobra aparte según la distancia entre el local y tu dirección, y lo ves antes de pagar. Las ofertas valen en los días y horas que se indican y no se suman entre ellas. Si un precio cambia mientras armas tu pedido, te mostramos el nuevo total antes de cobrarte.</p>
       <h2>Tu pedido</h2>
       <p>El pedido queda confirmado cuando Mercado Pago aprueba el pago. Tienes {NEGOCIO.pagoMinutos} minutos para pagarlo; si se hace la hora de cierre, menos. Nuestro horario: {horarioTexto(ajustes).toLowerCase()}. También puedes agendar para más tarde.</p>
-      <h2>Entrega y retiro</h2>
-      <p>Los tiempos que mostramos son estimados: {ajustes.demora.retiro} minutos para retiro y {ajustes.demora.delivery} para delivery. Puedes ver en qué va tu pedido con tu enlace de seguimiento.</p>
+      <h2>Entrega</h2>
+      <p>Trabajamos solo con delivery: no hay retiro en el local. El tiempo que mostramos es estimado: {ajustes.demora.delivery} minutos. Revisa bien tu dirección y el punto del mapa: ahí llevamos tu pedido. Puedes ver en qué va tu pedido con tu enlace de seguimiento.</p>
       <h2>Si quieres cancelar</h2>
       <p>Llámanos lo antes posible. Es comida que se prepara al momento: una vez que está en la plancha, no podemos cancelarla.</p>
       <h2>Si algo sale mal</h2>

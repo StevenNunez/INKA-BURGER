@@ -35,7 +35,7 @@ async function Carta() {
   const [p, s, z, i, r, c] = await Promise.all([
     sb.from("productos").select("id, categoria, nombre, descripcion, precio, foto, etiqueta, destacado, orden, activo, agotado").order("categoria").order("orden"),
     sb.from("salsas").select("id, nombre, descripcion, color, precio_extra, orden, activo").order("orden"),
-    sb.from("zonas_despacho").select("id, nombre, detalle, costo, orden, activo").order("orden"),
+    sb.from("zonas_despacho").select("id, nombre, hasta_km, costo, orden, activo").order("hasta_km"),
     sb.from("insumos").select("id, nombre, unidad, costo_unitario, stock, stock_minimo").eq("activo", true).order("nombre"),
     sb.from("recetas").select("item_tipo, item_id, insumo_id, cantidad"),
     sb.from("combo_componentes").select("combo_id, producto_id, cantidad"),

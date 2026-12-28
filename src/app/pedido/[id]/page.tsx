@@ -11,6 +11,7 @@ import { EsqueletoQueSale, PaginaSitio, Revelar } from "@/components/Transicion"
 import { obtenerAjustes } from "@/lib/ajustes";
 import { enlaceWhatsApp } from "@/lib/crm";
 import { clienteActual, esSuyo } from "@/lib/cuenta";
+import { direccionCompleta } from "@/lib/despacho";
 import { pesos } from "@/lib/dinero";
 import { anotarError } from "@/lib/errores-servidor";
 import { fechaLarga, NEGOCIO } from "@/lib/negocio";
@@ -90,7 +91,7 @@ async function Contenido({ params, searchParams }: Props) {
   const pasos = PASOS[p.entrega as "delivery" | "retiro"];
   const actual = pasos.indexOf(estado);
   const enCurso = estado !== "entregado" && estado !== "cancelado" && estado !== "pendiente_pago";
-  const primerNombre = String(p.nombre).split(" ")[0];
+  const primerNombre = p.apodo || String(p.nombre).split(" ")[0];
 
   return (
     <>
@@ -146,7 +147,7 @@ async function Contenido({ params, searchParams }: Props) {
           <div className="mt-10 bg-papel px-5 pt-5 pb-7 text-tinta shadow-[0_16px_18px_var(--sombra-fuerte)]">
             <p className="flex justify-between font-mono text-[12px] font-bold tracking-[0.12em] uppercase">
               <span>Orden #{p.numero}</span>
-              <span>{p.entrega === "delivery" ? "Delivery" : "Retiro"}</span>
+              <span>{p.apodo || (p.entrega === "retiro" ? "Retiro" : "Delivery")}</span>
             </p>
             <hr className="my-3 border-t border-dashed border-tinta/35" />
             <ul className="space-y-1.5 text-[15px]">
@@ -180,7 +181,7 @@ async function Contenido({ params, searchParams }: Props) {
             </p>
             <p className="mt-3 text-[14px] text-tinta/80">
               {p.entrega === "delivery" ? (
-                `Entrega en ${p.direccion}`
+                `Entrega en ${direccionCompleta(p)}`
               ) : (
                 <>
                   Retiro en <a href={NEGOCIO.mapa} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-2 underline-offset-2">{NEGOCIO.direccion}</a> · toca para ver el mapa

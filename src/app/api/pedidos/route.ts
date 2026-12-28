@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { sitio } from "@/lib/correo";
 import { clienteActual } from "@/lib/cuenta";
+import { calzaConElPunto } from "@/lib/direcciones";
 import { anotarError } from "@/lib/errores-servidor";
 import { frenar, ipDe } from "@/lib/freno";
 import { crearPreferencia, mercadoPagoConfigurado } from "@/lib/mercadopago";
@@ -48,7 +49,8 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
-    const cliente = await clienteActual();
+    // El punto lo marca la persona: si no calza con la calle que escribió, el local lo ve antes de despachar.
+    const [cliente, calza] = await Promise.all([clienteActual(), calzaConElPunto(p.direccion, p)]);
     const id = randomUUID();
     const token = tokenDePedido(id);
 
@@ -60,9 +62,15 @@ export async function POST(req: Request) {
         nombre: p.nombre,
         telefono: p.telefono,
         email: p.email ?? null,
-        entrega: p.entrega,
-        direccion: p.entrega === "delivery" ? p.direccion : null,
-        zona_id: p.entrega === "delivery" ? p.zonaId : null,
+        apodo: p.apodo || null,
+        entrega: "delivery",
+        direccion: p.direccion,
+        direccion_detalle: p.direccionDetalle || null,
+        zona_id: armado.zonaId,
+        lat: p.lat,
+        lon: p.lon,
+        distancia_km: armado.km,
+        direccion_por_revisar: calza === false,
         cuando: p.cuando,
         agendado_para: armado.agendadoPara?.toISOString() ?? null,
         salsa_incluida: p.salsaIncluida,

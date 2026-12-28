@@ -84,7 +84,7 @@ export default function MenuMovil() {
               Modo claro / oscuro
               <CambioTema />
             </div>
-            <p className="mt-4 text-[14px] text-texto-2">Solo delivery y retiro · sin consumo en el local</p>
+            <p className="mt-4 text-[14px] text-texto-2">Solo delivery · sin retiro ni consumo en el local</p>
           </div>
         </div>
       </dialog>

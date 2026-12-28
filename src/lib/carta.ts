@@ -31,7 +31,7 @@ export async function leerCarta(): Promise<Carta> {
   const [p, s, z, o, c, i, r] = await Promise.all([
     sb.from("productos").select("id, categoria, nombre, descripcion, precio, foto, etiqueta, destacado, orden, agotado").eq("activo", true).order("orden"),
     sb.from("salsas").select("id, nombre, descripcion, color, precio_extra, orden").eq("activo", true).order("orden"),
-    sb.from("zonas_despacho").select("id, nombre, detalle, costo, orden").eq("activo", true).order("orden"),
+    sb.from("zonas_despacho").select("id, nombre, detalle, hasta_km, costo, orden").eq("activo", true).order("orden"),
     sb.from("ofertas").select("*").eq("activo", true),
     sb.from("combo_componentes").select("combo_id, producto_id, cantidad"),
     sb.from("insumos").select("id, stock"),

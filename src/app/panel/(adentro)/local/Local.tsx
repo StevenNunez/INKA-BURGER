@@ -32,7 +32,6 @@ export default function Local({ ajustes, hoy }: { ajustes: Ajustes; hoy: string 
     instagram: ajustes.instagram.replace("https://www.instagram.com/", "@").replace(/\/$/, ""),
     razonSocial: ajustes.razonSocial,
     rut: ajustes.rut,
-    retiro: ajustes.demora.retiro,
     delivery: ajustes.demora.delivery,
   });
   const { pendiente, error, hecho, correr, setError } = useAccion("panel/local");
@@ -52,7 +51,7 @@ export default function Local({ ajustes, hoy }: { ajustes: Ajustes; hoy: string 
         instagram: f.instagram,
         razonSocial: f.razonSocial,
         rut: f.rut,
-        demora: { retiro: f.retiro, delivery: f.delivery },
+        demora: { delivery: f.delivery },
       }),
     );
   }
@@ -118,9 +117,6 @@ export default function Local({ ajustes, hoy }: { ajustes: Ajustes; hoy: string 
               </Etiqueta>
               <Etiqueta texto="Instagram" ayuda="El usuario. Vacío: no se muestra.">
                 <input {...campo("instagram")} placeholder="@inkaburger" />
-              </Etiqueta>
-              <Etiqueta texto="Minutos para retiro">
-                <input {...campo("retiro")} placeholder="20 a 30" />
               </Etiqueta>
               <Etiqueta texto="Minutos para delivery">
                 <input {...campo("delivery")} placeholder="40 a 55" />

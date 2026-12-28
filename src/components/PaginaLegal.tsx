@@ -28,7 +28,7 @@ export default async function PaginaLegal({ titulo, bajada, children }: { titulo
   );
 }
 
-/** Sin la calle: por decisión del dueño, la dirección solo se muestra a quien elige retiro. */
+/** Sin la calle: por decisión del dueño, la dirección del local no se publica. */
 export async function QuienResponde() {
   const { razonSocial, rut, telefono } = await obtenerAjustes();
   return (

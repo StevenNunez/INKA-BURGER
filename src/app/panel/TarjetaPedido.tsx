@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, ViewTransition } from "react";
+import { direccionCompleta, enlaceMapa, kmTexto, paraQuien } from "@/lib/despacho";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
 import { NEGOCIO } from "@/lib/negocio";
@@ -11,10 +12,16 @@ export type PedidoPanel = {
   id: string;
   numero: number;
   nombre: string;
+  apodo: string | null;
   telefono: string;
   email: string | null;
   entrega: "delivery" | "retiro";
   direccion: string | null;
+  direccion_detalle: string | null;
+  lat: number | null;
+  lon: number | null;
+  distancia_km: number | null;
+  direccion_por_revisar: boolean;
   cuando: "ahora" | "agendado";
   agendado_para: string | null;
   notas: string | null;
@@ -96,9 +103,10 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-display text-[30px] leading-none">
-              #{p.numero} <span className="text-texto/90">{p.nombre}</span>
+              #{p.numero} <span className="text-texto/90">{paraQuien(p)}</span>
             </p>
             <p className="mt-1 text-[14px] text-texto-2">
+              {p.apodo && <>{p.nombre} · </>}
               <a href={`tel:${p.telefono}`} className="underline hover:text-texto">
                 {p.telefono}
               </a>{" "}
@@ -112,10 +120,22 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
 
         <p className={`mt-3 inline-block rounded-md px-2 py-1 text-[14px] font-bold ${p.cuando === "agendado" ? "bg-contorno text-corona" : "bg-fondo text-texto"}`}>
           {p.cuando === "agendado" && p.agendado_para ? `Agendado: ${dia(p.agendado_para)} ${hora(p.agendado_para)}` : "Lo antes posible"}
-          {" · "}
-          {p.entrega === "delivery" ? "Delivery" : "Retiro"}
+          {p.entrega === "retiro" && " · Retiro"}
         </p>
-        {p.entrega === "delivery" && <p className="mt-2 text-[15px]">📍 {p.direccion}</p>}
+        {p.entrega === "delivery" && (
+          <p className="mt-2 text-[15px]">
+            📍{" "}
+            {p.lat !== null && p.lon !== null ? (
+              <a href={enlaceMapa({ lat: p.lat, lon: p.lon })} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-destaque">
+                {direccionCompleta(p)}
+              </a>
+            ) : (
+              direccionCompleta(p)
+            )}
+            {p.distancia_km !== null && <span className="text-texto-2"> · {kmTexto(p.distancia_km)}</span>}
+          </p>
+        )}
+        {p.direccion_por_revisar && <p className="mt-2 text-[14px] font-semibold text-aviso">El punto del mapa no calza con la calle escrita. Llama al cliente antes de despachar.</p>}
 
         <ul className="mt-3 space-y-1 border-t border-dashed border-linea pt-3 text-[15px]">
           {productos.map((i, n) => (
@@ -146,6 +166,11 @@ export default function TarjetaPedido({ p }: { p: PedidoPanel }) {
             >
               Cancelar
             </button>
+          )}
+          {!["pendiente_pago", "cancelado"].includes(p.estado) && (
+            <a href={`/panel/etiqueta/${p.id}`} target="_blank" className="flex h-11 items-center rounded-md border border-linea px-3 text-[14px] text-texto-2 hover:border-texto-2 hover:text-texto">
+              Etiqueta
+            </a>
           )}
           {siguientes(p).map((s) => (
             <button

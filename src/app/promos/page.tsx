@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const imagen = o ? { url: rutaImagenPromo(o, carta.productos), width: 1200, height: 630, type: "image/jpeg", alt: o.nombre } : "/opengraph-image.jpg";
   return {
   title: "Promos de hoy",
-  description: "Las promos de Inka Burger que rigen ahora: 2x1, precios rebajados y promos flash por pocas horas. Pide en línea para delivery o retiro.",
+  description: "Las promos de Inka Burger que rigen ahora: 2x1, precios rebajados y promos flash por pocas horas. Pide en línea y te lo llevamos.",
   openGraph: { title: "Promos de hoy · Inka Burger", url: "/promos", images: [imagen] },
   };
 }
@@ -29,7 +29,7 @@ export default async function Promos() {
       <Cabecera />
       <PaginaSitio>
         <main className="mx-auto max-w-6xl px-5 pt-10 pb-20 sm:px-8 sm:pt-14">
-          <p className="font-mono text-[12px] font-bold tracking-[0.2em] text-destaque uppercase">Solo por la página · delivery y retiro</p>
+          <p className="font-mono text-[12px] font-bold tracking-[0.2em] text-destaque uppercase">Solo por la página · solo delivery</p>
           <h1 className="mt-3 font-display text-[clamp(56px,12vw,104px)] leading-[0.88]">Promos Inka</h1>
           <p className="mt-4 max-w-xl text-[17px] text-texto/85">Elige tu promo, súmala al pedido y paga con Mercado Pago. El descuento se aplica solo.</p>
           <CuponDelLink />

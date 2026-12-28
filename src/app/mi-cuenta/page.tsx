@@ -74,7 +74,7 @@ async function Cuenta({ cliente }: { cliente: Cliente }) {
       <AlDia cada={enCurso.length ? 30_000 : 0} />
       {datos.nombre && (
         <RecordarDatos
-          datos={{ nombre: datos.nombre, telefono: datos.telefono, email: cliente.email, entrega: pedidos[0]?.entrega ?? "delivery", zonaId: entrega?.zona_id ?? "", direccion: entrega?.direccion ?? "" }}
+          datos={{ nombre: datos.nombre, telefono: datos.telefono, email: cliente.email, apodo: entrega?.apodo ?? "", direccion: entrega?.direccion ?? "", detalle: entrega?.direccion_detalle ?? "", lat: entrega?.lat ?? null, lon: entrega?.lon ?? null, confirmada: !!entrega?.lat }}
         />
       )}
       {enCurso.length > 0 ? (
@@ -84,7 +84,7 @@ async function Cuenta({ cliente }: { cliente: Cliente }) {
               <Link href={`/pedido/${p.id}`} transitionTypes={["nav-forward"]} className="block border-2 border-tinta bg-corona p-5 text-carbon">
                 <span className="flex justify-between gap-3 font-mono text-[12px] font-bold tracking-[0.12em] uppercase">
                   <span>Pedido #{p.numero}</span>
-                  <span>{p.entrega === "delivery" ? "Delivery" : "Retiro"}</span>
+                  {p.entrega === "retiro" && <span>Retiro</span>}
                 </span>
                 <span className="mt-2 flex items-center justify-between gap-3 font-display text-[36px] leading-none">
                   {p.estado === "pagado" && p.cuando === "agendado" ? "Agendado" : NOMBRE_ESTADO[p.estado]}

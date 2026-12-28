@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { calcular, useCarrito } from "@/components/Carrito";
 import { CLAVE_CUPON } from "@/components/CuponDelLink";
 import { guardarDatos, leerDatos } from "@/lib/datos-guardados";
+import { distanciaAlLocal, kmTexto, tieneNumero, zonaPara } from "@/lib/despacho";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
 import { abiertoAhora, opcionesDeAgenda, textoEstado, type Ajustes } from "@/lib/local";
@@ -14,15 +15,20 @@ import { hhmm, NEGOCIO } from "@/lib/negocio";
 import { momentoDeChile } from "@/lib/ofertas";
 import type { Carta } from "@/lib/tipos";
 import { anotarPagando, guardarUltimoPedido } from "@/lib/ultimo-pedido";
+import Direccion from "./Direccion";
 
 
 type Form = {
   nombre: string;
   telefono: string;
   email: string;
-  entrega: "delivery" | "retiro";
-  zonaId: string;
+  apodo: string;
   direccion: string;
+  detalle: string;
+  lat: number | null;
+  lon: number | null;
+  /** La persona (o un número exacto) confirmó el punto del mapa. */
+  confirmada: boolean;
   cuando: "ahora" | "agendado";
   fecha: string;
   minutos: string;
@@ -86,9 +92,12 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
       nombre: "",
       telefono: "",
       email: "",
-      entrega: "delivery",
-      zonaId: "",
+      apodo: "",
       direccion: "",
+      detalle: "",
+      lat: null,
+      lon: null,
+      confirmada: false,
       cuando: "ahora",
       fecha: "",
       minutos: "",
@@ -131,10 +140,11 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
   // Las ofertas dependen del día y la hora: se mira el reloj con el carrito ya leído (en el navegador).
   const momento = useMemo(() => (c.listo ? momentoDeChile() : SIN_RELOJ), [c.listo, tic]); // eslint-disable-line react-hooks/exhaustive-deps
   const cuenta = useMemo(() => calcular(carta, c.items, c.extras, momento), [carta, c.items, c.extras, momento]);
-  const zona = carta.zonas.find((z) => z.id === f.zonaId);
-  const despacho = f.entrega === "delivery" ? (zona?.costo ?? 0) : 0;
+  const km = f.lat !== null && f.lon !== null ? distanciaAlLocal({ lat: f.lat, lon: f.lon }) : null;
+  const zona = f.confirmada && km !== null ? zonaPara(carta.zonas, km) : null;
+  const despacho = zona?.costo ?? 0;
   const descuento = cupon ? Math.min(cupon.descuento, cuenta.subtotal) : 0;
-  const firma = JSON.stringify([c.items.map((i) => [i.productoId, i.cantidad]), c.extras, cupon?.codigo, f.entrega, f.zonaId]);
+  const firma = JSON.stringify([c.items.map((i) => [i.productoId, i.cantidad]), c.extras, cupon?.codigo, zona?.id]);
   const total = totalServidor?.firma === firma ? totalServidor.total : cuenta.subtotal - descuento + despacho;
 
   async function revisarCupon(cod: string, subtotal: number) {
@@ -184,10 +194,11 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
     if (f.nombre.trim().length < 2) e.nombre = "Escribe tu nombre.";
     if (!/^\+?\d{8,15}$/.test(f.telefono.replace(/[\s()-]/g, ""))) e.telefono = "Escribe un teléfono válido, por ejemplo +56 9 1234 5678.";
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) e.email = "Ese correo no se ve bien.";
-    if (f.entrega === "delivery") {
-      if (!f.zonaId) e.zonaId = "Elige tu zona.";
-      if (f.direccion.trim().length < 5) e.direccion = "Escribe la dirección de entrega.";
-    }
+    if (f.direccion.trim().length < 5) e.direccion = "Escribe la dirección de entrega.";
+    else if (!tieneNumero(f.direccion)) e.direccion = "Falta el número de la casa. Si no tiene, escribe s/n.";
+    else if (km === null) e.direccion = "Elige tu dirección de la lista o márcala en el mapa.";
+    else if (!f.confirmada) e.direccion = "Confirma el punto en el mapa con «Aquí es mi casa».";
+    else if (!zona) e.direccion = `Todavía no llegamos a esa dirección: queda a ${kmTexto(km)} del local.`;
     if (f.cuando === "agendado" && (!f.fecha || f.minutos === "")) e.fecha = "Elige el día y la hora.";
     if (f.cuando === "ahora" && !abierto) e.fecha = `${textoEstado(ajustes).texto}.`;
     if (!f.salsaIncluida) e.salsaIncluida = "Elige tu salsa de regalo.";
@@ -202,8 +213,8 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
     if (enviando || !revisar()) return;
     setEnviando(true);
     try {
-      const { nombre, telefono, email, entrega, zonaId, direccion } = f;
-      guardarDatos({ nombre, telefono, email, entrega, zonaId, direccion });
+      const { nombre, apodo, telefono, email, direccion, detalle, lat, lon, confirmada } = f;
+      guardarDatos({ nombre, apodo, telefono, email, direccion, detalle, lat, lon, confirmada });
       const r = await fetch("/api/pedidos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -211,9 +222,11 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
           nombre,
           telefono,
           email: email.trim() || undefined,
-          entrega,
-          zonaId: entrega === "delivery" ? zonaId : undefined,
-          direccion: entrega === "delivery" ? direccion : undefined,
+          apodo: apodo.trim() || undefined,
+          direccion,
+          direccionDetalle: detalle.trim() || undefined,
+          lat,
+          lon,
           cuando: f.cuando,
           fecha: f.cuando === "agendado" ? f.fecha : undefined,
           minutos: f.cuando === "agendado" ? Number(f.minutos) : undefined,
@@ -364,41 +377,18 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
           {errores.salsaIncluida && <p className="text-[14px] font-semibold text-aviso">{errores.salsaIncluida}</p>}
         </Bloque>
 
-        <Bloque n={3} titulo="¿Cómo te lo damos?">
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Opcion activa={f.entrega === "delivery"} onClick={() => pon("entrega", "delivery")} titulo="Delivery" detalle={`Te lo llevamos · ${ajustes.demora.delivery} min`} />
-            <Opcion activa={f.entrega === "retiro"} onClick={() => pon("entrega", "retiro")} titulo="Retiro" detalle={`Lo buscas en el local · ${ajustes.demora.retiro} min`} />
-          </div>
-          {f.entrega === "delivery" ? (
-            <div className="grid gap-4 sm:grid-cols-[200px_1fr]">
-              <Campo etiqueta="Zona" error={errores.zonaId}>
-                <select name="zonaId" value={f.zonaId} onChange={(e) => pon("zonaId", e.target.value)} aria-invalid={!!errores.zonaId} className={claseCampo}>
-                  <option value="">Elige…</option>
-                  {carta.zonas.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.nombre} · {z.detalle} · {pesos(z.costo)}
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-              <Campo etiqueta="Dirección" error={errores.direccion} ayuda="Calle, número, depto y una referencia.">
-                <input
-                  name="direccion"
-                  value={f.direccion}
-                  onChange={(e) => pon("direccion", e.target.value)}
-                  autoComplete="street-address"
-                  maxLength={200}
-                  aria-invalid={!!errores.direccion}
-                  placeholder="Av. Siempre Viva 742, depto 21"
-                  className={claseCampo}
-                />
-              </Campo>
-            </div>
-          ) : (
-            <p className="text-[15px] text-texto-2">
-              Retiras en <a href={NEGOCIO.mapa} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-2 underline-offset-2 hover:text-destaque">{NEGOCIO.direccion}</a>. Toca la dirección para abrir el mapa.
-            </p>
-          )}
+        <Bloque n={3} titulo="¿Dónde te lo llevamos?">
+          <p className="text-[15px] text-texto-2">Trabajamos solo con delivery. Llega en {ajustes.demora.delivery} min.</p>
+          <Direccion
+            valor={f}
+            onCambiar={(v) => {
+              setF((x) => ({ ...x, ...v }));
+              setErrores((e) => ({ ...e, direccion: undefined, general: undefined }));
+            }}
+            zonas={carta.zonas}
+            error={errores.direccion}
+            claseCampo={claseCampo}
+          />
         </Bloque>
 
         <Bloque n={4} titulo="¿Para cuándo?">
@@ -466,6 +456,9 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
               />
             </Campo>
           </div>
+          <Campo etiqueta="Nombre o apodo para tu pedido (opcional)" ayuda="Va escrito en el empaque. Si lo dejas vacío, usamos tu nombre.">
+            <input name="apodo" value={f.apodo} onChange={(e) => pon("apodo", e.target.value)} autoComplete="off" maxLength={30} placeholder="El Rey del Tocino" className={claseCampo} />
+          </Campo>
           <Campo etiqueta="Correo (opcional)" error={errores.email} ayuda="Para mandarte el comprobante.">
             <input name="email" type="email" value={f.email} onChange={(e) => pon("email", e.target.value)} autoComplete="email" maxLength={120} aria-invalid={!!errores.email} className={claseCampo} />
           </Campo>
@@ -526,12 +519,10 @@ export default function Pedir({ carta, ajustes }: { carta: Carta; ajustes: Ajust
                 <span className="font-semibold">−{pesos(descuento)}</span>
               </li>
             )}
-            {f.entrega === "delivery" && (
-              <li className="flex justify-between gap-3">
-                <span>Despacho {zona ? `(${zona.nombre})` : ""}</span>
-                <span className="font-semibold">{zona ? pesos(despacho) : "—"}</span>
-              </li>
-            )}
+            <li className="flex justify-between gap-3">
+              <span>Despacho{zona && km !== null ? ` (${kmTexto(km)})` : ""}</span>
+              <span className="font-semibold">{zona ? pesos(despacho) : "según tu dirección"}</span>
+            </li>
           </ul>
           <hr className="my-3 border-t border-dashed border-tinta/35" />
           <p className="flex items-baseline justify-between">

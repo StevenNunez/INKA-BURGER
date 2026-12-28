@@ -61,7 +61,7 @@ export default async function Inicio() {
                 </span>
               </h1>
               <p className="mt-8 max-w-md text-[17px] leading-[1.55] text-texto/85">
-                Burgers artesanales con papas al hilo, sándwiches calientes y salsas de autor. Trabajamos solo con delivery y retiro: no tenemos mesas, así que todo el local está dedicado a tu pedido. Pide aquí, paga con Mercado Pago y te lo llevamos, o pasas a buscarlo.
+                Burgers artesanales con papas al hilo, sándwiches calientes y salsas de autor. Trabajamos solo con delivery: no tenemos mesas, así que todo el local está dedicado a tu pedido. Pide aquí, paga con Mercado Pago y te lo llevamos.
               </p>
               <div className="mt-8 flex flex-wrap gap-4">
                 <Link
@@ -258,8 +258,8 @@ export default async function Inicio() {
                 ["Arma tu pedido", "Elige tus burgers o sándwiches y tu salsa de regalo."],
                 ["Paga con Mercado Pago", "Tarjeta de crédito, débito o saldo Mercado Pago. Seguro y al tiro."],
                 [
-                  "Recíbelo o retíralo",
-                  `Delivery a tu casa (${ajustes.demora.delivery} min) o retiro en el local, para llevar (${ajustes.demora.retiro} min). Si es para más tarde, lo agendas.`,
+                  "Recíbelo en tu casa",
+                  `Escribes tu dirección, ves el despacho al tiro y llega en ${ajustes.demora.delivery} min. Si es para más tarde, lo agendas.`,
                 ],
               ].map(([t, d], i) => (
                 <li key={t}>

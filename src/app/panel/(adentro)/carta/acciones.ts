@@ -164,7 +164,7 @@ export async function guardarSalsa(datos: z.input<typeof EsquemaSalsa>): Promise
 const EsquemaZona = z.object({
   id: z.string().max(60).optional(),
   nombre: z.string().trim().min(2, "Ponle nombre.").max(40),
-  detalle: z.string().trim().max(80),
+  hastaKm: z.number({ error: "Escribe hasta cuántos kilómetros llega." }).positive("Escribe hasta cuántos kilómetros llega.").max(50),
   costo: z.number().int().min(0).max(100000),
   activo: z.boolean(),
 });
@@ -177,7 +177,7 @@ export async function guardarZona(datos: z.input<typeof EsquemaZona>): Promise<R
   const z0 = leido.data;
   const sb = supabaseDeServicioObligatorio();
   const id = z0.id ?? (slug(z0.nombre) || `zona-${Date.now()}`);
-  const fila = { id, nombre: z0.nombre, detalle: z0.detalle, costo: z0.costo, activo: z0.activo };
+  const fila = { id, nombre: z0.nombre, detalle: `Hasta ${z0.hastaKm.toLocaleString("es-CL")} km del local`, hasta_km: z0.hastaKm, costo: z0.costo, activo: z0.activo };
   const { error } = z0.id ? await sb.from("zonas_despacho").update(fila).eq("id", id) : await sb.from("zonas_despacho").insert({ ...fila, orden: 100 });
   if (error) return fallo("panel/carta/zona", error, a.user_id);
   listo();

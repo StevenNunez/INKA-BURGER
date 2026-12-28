@@ -28,6 +28,7 @@ type FilaAviso = {
   id: string;
   numero: number;
   nombre: string;
+  apodo?: string | null;
   email: string | null;
   entrega: "delivery" | "retiro";
   cuando: "ahora" | "agendado";
@@ -117,7 +118,7 @@ async function mandarCorreo(p: FilaAviso, t: Texto, url: string | null) {
     subtitulo: `Pedido #${p.numero}`,
     titulo: t.titulo,
     resumen: [],
-    mensaje: `Hola, ${p.nombre.split(" ")[0]}. ${t.cuerpo} Si necesitas algo, responde este correo.`,
+    mensaje: `Hola, ${p.apodo || p.nombre.split(" ")[0]}. ${t.cuerpo} Si necesitas algo, responde este correo.`,
     boton: url ? { texto: "Ver mi pedido", url } : undefined,
     responderA: process.env.PEDIDOS_EMAIL?.trim() || process.env.ADMIN_EMAIL?.trim() || undefined,
   });

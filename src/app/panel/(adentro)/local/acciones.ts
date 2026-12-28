@@ -34,7 +34,7 @@ const Esquema = z.object({
     .trim()
     .refine((r) => !r || rutValido(r) !== null, "Ese RUT no es válido: revisa los números y el dígito final.")
     .transform((r) => (r ? rutValido(r)! : "")),
-  demora: z.object({ retiro: Demora, delivery: Demora }),
+  demora: z.object({ delivery: Demora }),
 });
 export type DatosDelLocal = z.input<typeof Esquema>;
 
@@ -71,7 +71,6 @@ export async function guardarLocal(datos: DatosDelLocal): Promise<Resultado> {
       instagram: d.instagram,
       razon_social: d.razonSocial,
       rut: d.rut,
-      demora_retiro: d.demora.retiro,
       demora_delivery: d.demora.delivery,
     },
     "panel/local/guardar",

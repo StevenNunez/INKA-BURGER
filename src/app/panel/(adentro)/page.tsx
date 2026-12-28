@@ -59,7 +59,7 @@ async function cargarPedidos(demo: boolean) {
   const [{ data, error }, porRevisar, pruebas] = await Promise.all([
    sb
     .from("pedidos")
-    .select("id, numero, nombre, telefono, email, entrega, direccion, zona_id, cuando, agendado_para, salsa_incluida, notas, total, costo_despacho, estado, creado_en, es_demo, mp_preference_id, pedido_items(nombre, cantidad, nota, tipo), salsas(nombre)")
+    .select("id, numero, nombre, apodo, telefono, email, entrega, direccion, direccion_detalle, lat, lon, distancia_km, direccion_por_revisar, zona_id, cuando, agendado_para, salsa_incluida, notas, total, costo_despacho, estado, creado_en, es_demo, mp_preference_id, pedido_items(nombre, cantidad, nota, tipo), salsas(nombre)")
     .eq("es_demo", demo)
     .or(`estado.in.(${EN_CURSO.join(",")}),creado_en.gte.${inicioHoy.toISOString()},agendado_para.gte.${inicioHoy.toISOString()}`)
     .order("creado_en", { ascending: false })

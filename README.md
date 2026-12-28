@@ -27,7 +27,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 > ¿Cuánto me deja cada burger después de pagar los insumos?
 > ¿Quiénes son mis mejores clientes y quiénes dejaron de venir?
 
-**Este sitio responde esas preguntas.** El cliente arma su pedido, elige su salsa de regalo, dice si es delivery o retiro, para ahora o para otro día, y paga con Mercado Pago. Recién cuando Mercado Pago confirma el pago, el pedido aparece en el panel del local, que lo mueve de la plancha a la entrega. Ese mismo pago descuenta de la bodega lo que lleva cada receta, y el cliente queda en el registro de clientes.
+**Este sitio responde esas preguntas.** El cliente arma su pedido, elige su salsa de regalo, escribe su dirección y ve al tiro cuánto cuesta el despacho, elige si es para ahora o para otro día, y paga con Mercado Pago. Recién cuando Mercado Pago confirma el pago, el pedido aparece en el panel del local, que lo mueve de la plancha a la entrega. Ese mismo pago descuenta de la bodega lo que lleva cada receta, y el cliente queda en el registro de clientes.
 
 ---
 
@@ -44,7 +44,8 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | **Códigos de descuento** | Se escriben al pagar; pueden tener compra mínima, fechas y límite de usos. Un link con el código lo deja aplicado solo. |
 | **Salsas de autor** | Una de regalo en cada pedido (pote de 2 oz); las extra se suman al carrito. |
 | **Carrito** | Se guarda en el navegador. Permite cambiar cantidades y anotar por producto («sin cebolla»). |
-| **Entrega** | Delivery por zona (cada una con su costo) o retiro en el local. |
+| **Entrega** | Solo delivery. La persona escribe su dirección, la confirma en el mapa y el despacho se calcula por la distancia al local. Fuera del reparto, el sitio lo dice antes de pagar. |
+| **Nombre o apodo** | Va escrito en la etiqueta del empaque, que el local imprime desde el panel. |
 | **Agenda** | «Lo antes posible» dentro del horario, o un día y hora de los próximos 7 días, con al menos una hora de anticipación. Fuera de horario solo se puede agendar, y los días que el local no abre no se ofrecen. |
 | **Pago** | Mercado Pago Checkout Pro: tarjeta de crédito, débito o saldo. |
 | **Seguimiento** | Página privada del pedido (enlace con llave) que se actualiza sola y dice en qué va: pagado → en la plancha → listo / en camino → entregado. |
@@ -54,7 +55,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | **Avisos** | Notificación cuando el pedido entra a la plancha, está listo o va en camino. En Android y computador basta un toque y no hace falta cuenta; en iPhone, con la app instalada. |
 | **Menú en el teléfono** | Las tres rayitas abren las secciones de la carta, las promos, cómo pedir y el cambio de modo. |
 | **Modo claro y oscuro** | Claro de entrada; el oscuro se elige con un botón y queda guardado. |
-| **Correos** | Si deja su correo, le llega la confirmación con el detalle, y otro cuando está listo para retirar o va en camino. |
+| **Correos** | Si deja su correo, le llega la confirmación con el detalle, y otro cuando va en camino. |
 | **Ayuda** | Desde el seguimiento escribe al local por WhatsApp, con el número de pedido ya escrito, o lo llama. |
 | **Compartir** | El enlace del sitio por WhatsApp o redes muestra el logo de Inka Burger. |
 | **Permiso de publicidad** | Una casilla al pagar, desmarcada: solo quien la marca recibe ofertas. |

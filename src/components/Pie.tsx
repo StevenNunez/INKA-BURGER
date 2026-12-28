@@ -14,7 +14,7 @@ export default async function Pie() {
       <p className="mt-1 text-[15px] text-texto-2">{NEGOCIO.lema}</p>
 
       <div className="mx-auto mt-6 max-w-md space-y-1 text-[15px] text-texto/85">
-        <p className="font-semibold text-texto">Solo delivery y retiro · sin consumo en el local</p>
+        <p className="font-semibold text-texto">Solo delivery · sin retiro ni consumo en el local</p>
         <p>{horarioTexto(ajustes)}</p>
         {ajustes.telefono && (
           <p>

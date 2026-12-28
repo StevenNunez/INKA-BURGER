@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const o = carta.ofertas.find((x) => x.slug === slug);
   if (!o) return { title: "Promos de hoy", openGraph: { title: "Promos de hoy · Inka Burger", url: "/promos", images: ["/opengraph-image.jpg"] } };
   const p = carta.productos.find((x) => x.id === o.producto_id);
-  const descripcion = `${detallePromo(o, p)} · ${cuandoRige(o)}. Pide en línea en Inka Burger, delivery o retiro.`;
+  const descripcion = `${detallePromo(o, p)} · ${cuandoRige(o)}. Pide en línea en Inka Burger y te lo llevamos.`;
   return {
     title: o.nombre,
     description: descripcion,

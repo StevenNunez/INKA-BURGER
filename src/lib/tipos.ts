@@ -32,6 +32,8 @@ export type Zona = {
   id: string;
   nombre: string;
   detalle: string;
+  /** Hasta qué distancia del local llega, en kilómetros. */
+  hasta_km: number | null;
   costo: number;
   orden: number;
 };

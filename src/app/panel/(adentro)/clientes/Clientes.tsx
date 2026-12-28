@@ -284,7 +284,7 @@ function Ficha({ c, saludo }: { c: ClienteFila; saludo: string }) {
               {pedidos.map((p) => (
                 <li key={p.numero} className="flex justify-between gap-3 py-2">
                   <span>
-                    <b>#{p.numero}</b> · {fecha(p.creado_en)} · {p.entrega === "delivery" ? "Delivery" : "Retiro"}
+                    <b>#{p.numero}</b> · {fecha(p.creado_en)}{p.entrega === "retiro" && " · Retiro"}
                     <span className="block text-texto-2">{p.items.map((i) => `${i.cantidad} × ${i.nombre}`).join(", ")}</span>
                   </span>
                   <span className="font-semibold whitespace-nowrap">{pesos(p.total)}</span>

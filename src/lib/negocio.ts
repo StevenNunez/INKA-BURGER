@@ -5,10 +5,14 @@
 export const NEGOCIO = {
   nombre: "Inka Burger",
   lema: "Burgers y sándwiches artesanales",
-  /** Solo se muestra a quien elige retiro (decisión del dueño, 21-12-2026). */
+  /** Solo delivery (28-12-2026): la dirección no se publica. Queda para los pedidos antiguos con retiro. */
   direccion: "Calle Tiaca 1584, La Serena",
   /** Abre Google Maps (la app, en el teléfono) con el local marcado. */
   mapa: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("Calle Tiaca 1584, La Serena, Chile")}`,
+  /** Desde aquí se mide el despacho. */
+  ubicacion: { lat: -29.9181, lon: -71.2311 },
+  /** Donde se abre el mapa si no se encontró la calle: el centro de La Serena. */
+  centroMapa: { lat: -29.9045, lon: -71.2489 },
   zonaHoraria: "America/Santiago",
   /** Un pedido agendado: con al menos esta anticipación y hasta estos días. */
   agendaMinimoMinutos: 60,

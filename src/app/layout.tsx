@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(url),
   title: { default: "Inka Burger · Burgers y sándwiches artesanales", template: "%s · Inka Burger" },
   description:
-    "Burgers artesanales solo para delivery y retiro: pan brioche casero, papas al hilo, sándwiches calientes y salsas de autor. Pide en línea, paga con Mercado Pago y recibe o retira.",
+    "Burgers artesanales solo por delivery: pan brioche casero, papas al hilo, sándwiches calientes y salsas de autor. Pide en línea, paga con Mercado Pago y te lo llevamos.",
   robots: process.env.PERMITIR_INDEXAR === "si" ? undefined : { index: false, follow: false },
   appleWebApp: { capable: true, title: "Inka Burger", statusBarStyle: "default" },
   // La imagen al compartir (WhatsApp, Instagram, Facebook) es app/opengraph-image.jpg: el logo al centro.

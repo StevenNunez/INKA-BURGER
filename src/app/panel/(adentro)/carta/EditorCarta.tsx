@@ -27,7 +27,7 @@ export type ProductoAdmin = {
   componentes: { productoId: string; cantidad: number }[];
 };
 export type SalsaAdmin = { id: string; nombre: string; descripcion: string; color: string; precio_extra: number; orden: number; activo: boolean; costo: number | null; receta: FilaRecetaEditable[] };
-export type ZonaAdmin = { id: string; nombre: string; detalle: string; costo: number; orden: number; activo: boolean };
+export type ZonaAdmin = { id: string; nombre: string; hasta_km: number | null; costo: number; orden: number; activo: boolean };
 
 const GRUPOS: { categoria: Categoria; titulo: string }[] = [
   { categoria: "burger", titulo: "Burgers" },
@@ -472,7 +472,7 @@ function ListaZonas({ zonas }: { zonas: ZonaAdmin[] }) {
   const [nueva, setNueva] = useState(false);
   return (
     <div className="space-y-2">
-      <p className="text-[14px] text-texto-2">El cliente elige su zona al pedir delivery y se le cobra este despacho.</p>
+      <p className="text-[14px] text-texto-2">El cliente escribe su dirección y se le cobra la zona más cercana que la cubre, según la distancia en línea recta al local. Más allá de la última zona activa no se puede pedir.</p>
       {zonas.map((z) => (
         <FormZona key={z.id} z={z} />
       ))}
@@ -488,7 +488,7 @@ function ListaZonas({ zonas }: { zonas: ZonaAdmin[] }) {
 }
 
 function FormZona({ z, onListo }: { z?: ZonaAdmin; onListo?: () => void }) {
-  const [f, setF] = useState({ nombre: z?.nombre ?? "", detalle: z?.detalle ?? "", costo: String(z?.costo ?? ""), activo: z?.activo ?? true });
+  const [f, setF] = useState({ nombre: z?.nombre ?? "", hastaKm: z?.hasta_km?.toLocaleString("es-CL") ?? "", costo: String(z?.costo ?? ""), activo: z?.activo ?? true });
   const { pendiente, error, hecho, correr } = useAccion("panel/carta/zona");
   return (
     <div className="despliega rounded-lg border border-linea bg-superficie p-3">
@@ -496,8 +496,8 @@ function FormZona({ z, onListo }: { z?: ZonaAdmin; onListo?: () => void }) {
         <Etiqueta texto="Zona">
           <input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} className={claseCampo} />
         </Etiqueta>
-        <Etiqueta texto="Detalle">
-          <input value={f.detalle} onChange={(e) => setF({ ...f, detalle: e.target.value })} placeholder="Hasta 2 km del local" className={claseCampo} />
+        <Etiqueta texto="Hasta (km del local)">
+          <input value={f.hastaKm} onChange={(e) => setF({ ...f, hastaKm: e.target.value.replace(/[^\d.,]/g, "") })} inputMode="decimal" placeholder="2" className={claseCampo} />
         </Etiqueta>
         <Etiqueta texto="Despacho">
           <input value={f.costo} onChange={(e) => setF({ ...f, costo: e.target.value.replace(/\D/g, "") })} inputMode="numeric" className={claseCampo} />
@@ -511,7 +511,7 @@ function FormZona({ z, onListo }: { z?: ZonaAdmin; onListo?: () => void }) {
           disabled={pendiente}
           onClick={() =>
             correr(
-              () => guardarZona({ id: z?.id, nombre: f.nombre, detalle: f.detalle, costo: Number(f.costo) || 0, activo: f.activo }),
+              () => guardarZona({ id: z?.id, nombre: f.nombre, hastaKm: Number(f.hastaKm.replace(",", ".")), costo: Number(f.costo) || 0, activo: f.activo }),
               () => onListo?.(),
             )
           }

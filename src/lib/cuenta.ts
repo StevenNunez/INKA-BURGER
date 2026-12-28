@@ -31,7 +31,10 @@ export type PedidoDeCuenta = {
   estado: EstadoPedido;
   entrega: "delivery" | "retiro";
   direccion: string | null;
-  zona_id: string | null;
+  direccion_detalle: string | null;
+  lat: number | null;
+  lon: number | null;
+  apodo: string | null;
   cuando: "ahora" | "agendado";
   agendado_para: string | null;
   total: number;
@@ -39,7 +42,7 @@ export type PedidoDeCuenta = {
   pedido_items: { tipo: string; ref_id: string; nombre: string; cantidad: number }[];
 };
 
-const COLUMNAS = "id, numero, estado, entrega, direccion, zona_id, cuando, agendado_para, total, creado_en, pedido_items (tipo, ref_id, nombre, cantidad)";
+const COLUMNAS = "id, numero, estado, entrega, direccion, direccion_detalle, lat, lon, apodo, cuando, agendado_para, total, creado_en, pedido_items (tipo, ref_id, nombre, cantidad)";
 const CUANTOS = 30;
 
 /** Los últimos pedidos pagados de la cuenta. Las cuentas demo (.test) ven solo pedidos de muestra. */
