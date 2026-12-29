@@ -33,12 +33,18 @@ export default function Regreso({ regreso, modo, lista, hoy }: { regreso: Datos 
   const faltan = { preventa: lista.total - lista.preventa, apertura: lista.total - lista.apertura };
 
   return (
-    <Caja titulo="Volvemos pronto" accion={<Interruptor activo={r.activo} onCambiar={(activo) => pon({ activo })} etiqueta="Anunciar el regreso" />} className="mb-8">
+    <Caja titulo="Volvemos pronto" accion={
+        <span className="flex items-center gap-3 text-[15px] font-semibold">
+          {r.activo ? "Encendido" : "Apagado"}
+          <Interruptor activo={r.activo} onCambiar={(activo) => pon({ activo })} etiqueta="Anunciar el regreso" />
+        </span>
+      } className="mb-8">
       <p className="text-[15px] font-semibold">{QUE_SE_VE[modo]}</p>
       {regreso?.activo && regreso.preventa && modo === "volvemos" && (
         <p className="mt-1 text-[14px] text-aviso">La preventa está anunciada, pero todavía no se puede comprar: falta conectar Mercado Pago o encender la transferencia. Al hacerlo se abre sola, con los precios que tenga la carta.</p>
       )}
       {regreso?.activo && regreso.fecha <= hoy && <p className="mt-1 text-[14px] text-aviso">Llegó la fecha. Para abrir, apaga este interruptor y guarda.</p>}
+      {r.activo !== (regreso?.activo ?? false) && <p className="mt-1 text-[14px] font-semibold text-aviso">{r.activo ? "Falta guardar para que el público vea el anuncio." : "Falta guardar para abrir el sitio."}</p>}
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_2fr] lg:items-end">
         <Etiqueta texto="Volvemos el">
           <input type="date" required min={hoy} value={r.fecha} onChange={(e) => pon({ fecha: e.target.value })} className={claseCampo} />
@@ -62,7 +68,7 @@ export default function Regreso({ regreso, modo, lista, hoy }: { regreso: Datos 
           Ver el sitio completo
         </Link>
         <span role="status">
-          <Aviso error={guardar.error} hecho={guardar.hecho} textoHecho="Guardado: ya se ve en el sitio" />
+          <Aviso error={guardar.error} hecho={guardar.hecho} textoHecho={r.activo ? "Guardado: el anuncio ya se ve en el sitio" : "Guardado, pero el anuncio está apagado: el sitio muestra la carta con precios"} />
         </span>
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-linea pt-4 text-[15px]">
