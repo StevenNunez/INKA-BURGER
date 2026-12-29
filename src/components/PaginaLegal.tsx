@@ -1,9 +1,16 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Cabecera from "./Cabecera";
 import Pie from "./Pie";
 import { PaginaSitio } from "./Transicion";
 import { obtenerAjustes } from "@/lib/ajustes";
 import { NEGOCIO } from "@/lib/negocio";
+
+/** Mientras falten los datos legales son un borrador, y un borrador no va a Google. */
+export async function metadatosLegales(ruta: string, title: string, description: string): Promise<Metadata> {
+  const { razonSocial, rut } = await obtenerAjustes();
+  return { title, description, alternates: { canonical: ruta }, ...(razonSocial && rut ? {} : { robots: { index: false } }) };
+}
 
 /** Marco de las páginas de texto. Mientras falten los datos legales del local, avisa que es un borrador. */
 export default async function PaginaLegal({ titulo, bajada, children }: { titulo: string; bajada: string; children: ReactNode }) {

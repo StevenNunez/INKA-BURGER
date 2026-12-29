@@ -52,6 +52,7 @@ type Fila = {
   notas: string | null;
   bolsas: number | null;
   mp_preference_id: string | null;
+  obsequio: string | null;
   pedido_items: Linea[];
   salsas: { nombre: string } | null;
   zonas_despacho: { nombre: string } | null;
@@ -63,7 +64,7 @@ async function Hojas({ params, searchParams }: Props) {
   const [{ data }, ajustes] = await Promise.all([
     supabaseDeServicioObligatorio()
       .from("pedidos")
-      .select("numero, nombre, apodo, telefono, direccion, direccion_detalle, agendado_para, bloque, pagado_en, creado_en, notas, bolsas, mp_preference_id, pedido_items(nombre, cantidad, nota, tipo, para), salsas(nombre), zonas_despacho(nombre)")
+      .select("numero, nombre, apodo, telefono, direccion, direccion_detalle, agendado_para, bloque, pagado_en, creado_en, notas, bolsas, mp_preference_id, obsequio, pedido_items(nombre, cantidad, nota, tipo, para), salsas(nombre), zonas_despacho(nombre)")
       .eq("id", id)
       .eq("es_demo", veDemo(persona))
       .maybeSingle(),
@@ -115,6 +116,7 @@ async function Hojas({ params, searchParams }: Props) {
             Salsa: <b>{p.salsas?.nombre ?? "—"}</b>
             {salsas.map((s) => ` · ${s.cantidad}× ${s.nombre.replace("Salsa extra ", "")}`).join("")}
           </p>
+          {p.obsequio && <p className="mt-2 border-2 border-black px-2 py-1 text-[17px] font-bold">OBSEQUIO: {p.obsequio}</p>}
           {p.notas && <p className="mt-2 border-2 border-black px-2 py-1 text-[17px] font-bold">{p.notas}</p>}
           <p className="mt-2 text-[13px]">
             Entró {hora(p.pagado_en ?? p.creado_en)} · {bolsas} {bolsas === 1 ? "bolsa" : "bolsas"}
@@ -147,6 +149,7 @@ async function Hojas({ params, searchParams }: Props) {
                 Salsas: {p.salsas?.nombre ?? "—"}
                 {salsas.map((s) => `, ${s.cantidad}× ${s.nombre.replace("Salsa extra ", "")}`).join("")}
               </li>
+              {p.obsequio && <li className="font-bold">+ {p.obsequio}</li>}
             </ul>
             <div className="mt-2 flex gap-3 border-t border-dashed border-black pt-2">
               <div className="min-w-0 flex-1">

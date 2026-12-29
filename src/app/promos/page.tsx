@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Cabecera from "@/components/Cabecera";
 import CuponDelLink from "@/components/CuponDelLink";
 import Pie from "@/components/Pie";
 import PildoraPedido from "@/components/PildoraPedido";
 import { PaginaSitio } from "@/components/Transicion";
+import { obtenerAjustes } from "@/lib/ajustes";
 import { obtenerCarta } from "@/lib/carta";
+import { volviendo } from "@/lib/local";
 import { rutaImagenPromo } from "@/lib/foto-promo";
 import ListaPromos from "./ListaPromos";
 
@@ -16,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const imagen = o ? { url: rutaImagenPromo(o, carta.productos), width: 1200, height: 630, type: "image/jpeg", alt: o.nombre } : "/opengraph-image.jpg";
   return {
   title: "Promos de hoy",
+  alternates: { canonical: "/promos" },
   description: "Las promos de Inka Burger que rigen ahora: 2x1, precios rebajados y promos flash por pocas horas. Pide en línea y te lo llevamos.",
   openGraph: { title: "Promos de hoy · Inka Burger", url: "/promos", images: [imagen] },
   };
@@ -23,6 +27,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** El link fijo para la bio y las historias: siempre muestra lo que rige en ese momento. */
 export default async function Promos() {
+  // Antes de abrir no hay promos: el link de la bio lleva al anuncio del regreso.
+  if (volviendo(await obtenerAjustes())) redirect("/");
   const carta = await obtenerCarta();
   return (
     <>

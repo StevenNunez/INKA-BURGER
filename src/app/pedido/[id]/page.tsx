@@ -181,6 +181,12 @@ async function Contenido({ params, searchParams }: Props) {
                   <span className="font-semibold">{pesos(i.precio_unit * i.cantidad)}</span>
                 </li>
               ))}
+              {p.obsequio && (
+                <li className="flex justify-between gap-3 text-lechuga-osc">
+                  <span>🎁 {p.obsequio}</span>
+                  <span className="font-semibold">{pesos(0)}</span>
+                </li>
+              )}
               {p.descuento > 0 && (
                 <li className="flex justify-between gap-3 text-lechuga-osc">
                   <span>Descuento{p.cupon ? ` (${p.cupon})` : ""}</span>

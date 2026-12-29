@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
-import PaginaLegal, { QuienResponde } from "@/components/PaginaLegal";
+import PaginaLegal, { metadatosLegales, QuienResponde } from "@/components/PaginaLegal";
 
-export const metadata: Metadata = { title: "Privacidad", description: "Qué datos pide Inka Burger al hacer un pedido, para qué los usa y cómo pedir que los corrijan o borren." };
+export const generateMetadata = () => metadatosLegales("/privacidad", "Privacidad", "Qué datos pide Inka Burger al hacer un pedido, para qué los usa y cómo pedir que los corrijan o borren.");
 
 export default function Privacidad() {
   return (
@@ -13,6 +12,7 @@ export default function Privacidad() {
         <li><b>Nombre, apodo y teléfono:</b> para marcar el empaque, preparar tu pedido y ubicarte si hay un problema.</li>
         <li><b>Dirección y su punto en el mapa:</b> para calcular el despacho y llevarte el pedido. Tu ubicación solo se usa si tocas «Usar mi ubicación».</li>
         <li><b>Correo, si quieres dejarlo:</b> para mandarte la confirmación y el enlace de seguimiento.</li>
+        <li><b>Tu correo, si pides que te avisemos de la apertura:</b> solo para contarte cuándo parte la preventa y cuándo abrimos. Cada correo trae un enlace para salirte.</li>
         <li><b>Tu cuenta, si creas una:</b> tu correo, nombre y teléfono, para mostrarte tus pedidos. No usa clave: entras con un código.</li>
         <li><b>Avisos en el teléfono, si los activas:</b> una dirección que entrega tu navegador, solo para notificarte de tus pedidos. Los apagas cuando quieras en Mis pedidos.</li>
         <li><b>Lo que pediste y tus notas:</b> para prepararlo y llevar las cuentas del local.</li>

@@ -240,6 +240,87 @@ html:has(.menu-movil[open]) {
   to { opacity: 1; transform: none; }
 }
 
+/* ---------------------------------------------------------------- splash
+   components/Splash.tsx arma el logo por piezas. Solo existe mientras <html> tenga data-splash (lib/splash.ts). */
+.splash {
+  display: none;
+}
+:root[data-splash] .splash {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+/* El logo de la portada aparece cuando el del splash llega a su lugar. */
+:root[data-splash] [data-logo-portada] {
+  visibility: hidden;
+}
+.splash-fondo {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 46%, var(--brillo-hero), transparent 60%) var(--color-fondo);
+}
+.splash-logo {
+  position: relative;
+  width: min(78vw, 52vh, 460px);
+  aspect-ratio: 756 / 670;
+  transform-origin: 0 0;
+}
+.splash-hamburguesa {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 79%;
+  animation: splash-aplasta 0.42s ease-out 0.92s both;
+}
+.splash-pieza {
+  position: absolute;
+  display: block;
+  background-image: url("/marca/inka-splash.webp");
+  background-repeat: no-repeat;
+  animation-fill-mode: both;
+}
+:root[data-splash="espera"] .splash :is(.splash-pieza, .splash-hamburguesa) {
+  animation-play-state: paused;
+}
+.splash-base { animation: splash-sube 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.splash-cae { animation: splash-cae 0.38s cubic-bezier(0.5, 0, 0.9, 0.6) both; }
+.splash-entera { animation: splash-entera 0.01s linear both; }
+.splash-corona { animation: splash-corona 0.6s linear both; }
+.splash-rayo { animation: splash-rayo 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.splash-letra { animation: splash-letra 0.42s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes splash-sube {
+  from { transform: translateY(70vh); }
+  to { transform: none; }
+}
+@keyframes splash-entera { from { opacity: 0; } to { opacity: 1; } }
+@keyframes splash-cae {
+  from { transform: translateY(-90vh) rotate(var(--giro)); }
+  to { transform: none; }
+}
+@keyframes splash-aplasta {
+  0% { transform: none; }
+  30% { transform: scale(1.06, 0.9); }
+  62% { transform: scale(0.98, 1.03); }
+  100% { transform: none; }
+}
+@keyframes splash-corona {
+  0% { transform: translateY(-80vh) rotate(-24deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  55% { transform: translateY(9%) rotate(0deg); animation-timing-function: ease-out; }
+  76% { transform: translateY(-13%) rotate(4deg); animation-timing-function: ease-in; }
+  100% { transform: none; }
+}
+@keyframes splash-rayo {
+  from { transform: scale(0.45); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes splash-letra {
+  from { transform: translateY(70%) scale(0.4); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(*),
   ::view-transition-new(*),

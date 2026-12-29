@@ -39,6 +39,7 @@ export type PedidoPanel = {
   ofrecido_en: string | null;
   pago_repartidor: number | null;
   repartidor_pagado_en: string | null;
+  obsequio: string | null;
   pedido_items: {
     nombre: string;
     cantidad: number;
@@ -165,6 +166,7 @@ export default function TarjetaPedido({ p, repartidores = [] }: { p: PedidoPanel
             </li>
           ))}
           <li className="text-texto-2">Salsa de regalo: {p.salsas?.nombre ?? "—"}</li>
+          {p.obsequio && <li className="font-semibold text-exito">🎁 Preventa: {p.obsequio}</li>}
           {extras.map((i, n) => (
             <li key={`x${n}`} className="text-texto-2">
               + {i.cantidad} × {i.nombre}

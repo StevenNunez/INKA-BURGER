@@ -16,7 +16,7 @@ import { disponible, enviosDe, habilitado, MAXIMO_A_LA_VEZ, ofertasPara, reparti
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 import { Aceptar, Activo, Inscribirme, Soltar } from "./Controles";
 
-export const metadata: Metadata = { title: "Envíos para repartidores", description: "Publicamos envíos en La Serena. Si repartes por tu cuenta, acepta los que te sirvan y gana por cada uno." };
+export const metadata: Metadata = { title: "Envíos para repartidores", alternates: { canonical: "/reparto" }, description: "Publicamos envíos en La Serena. Si repartes por tu cuenta, acepta los que te sirvan y gana por cada uno." };
 
 /** La app de quien reparte: se inscribe, se conecta, acepta envíos y ve lo que ha ganado. */
 export default function Reparto() {

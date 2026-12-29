@@ -3,23 +3,16 @@
 import Link from "next/link";
 import { useRef, useSyncExternalStore } from "react";
 import { leerUltimoPedido, suscribirUltimoPedido } from "@/lib/ultimo-pedido";
+import { enlacesDe } from "@/lib/enlaces";
+import type { ModoSitio } from "@/lib/regreso";
 import CambioTema from "./CambioTema";
-
-const ENLACES: [href: string, texto: string, direccion: "nav-back" | "nav-forward"][] = [
-  ["/#burgers", "Burgers", "nav-back"],
-  ["/#sandwiches", "Sándwiches", "nav-back"],
-  ["/#salsas", "Salsas", "nav-back"],
-  ["/promos", "Promos", "nav-forward"],
-  ["/#como-pedir", "Cómo pedir", "nav-back"],
-  ["/mi-cuenta", "Mis pedidos", "nav-forward"],
-];
 
 /**
  * El menú de las tres rayitas, solo en el teléfono. Es un <dialog> del navegador: trae
  * resuelto cerrar con Esc o el botón atrás de Android, y que el foco no se escape.
  * Si hay un pedido en curso hecho en este teléfono, va primero.
  */
-export default function MenuMovil() {
+export default function MenuMovil({ modo }: { modo: ModoSitio }) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const pedido = useSyncExternalStore(suscribirUltimoPedido, leerUltimoPedido, () => null);
   const cerrar = () => dialogo.current?.close();
@@ -69,7 +62,7 @@ export default function MenuMovil() {
 
           <nav aria-label="Menú" className="mt-2">
             <ul>
-              {ENLACES.map(([href, texto, direccion]) => (
+              {enlacesDe(modo).map(([href, texto, direccion]) => (
                 <li key={href} className="border-b border-linea">
                   <Link href={href} onClick={cerrar} transitionTypes={[direccion]} className="flex min-h-14 items-center font-display text-[32px] leading-none tracking-[0.03em] hover:text-destaque">
                     {texto}

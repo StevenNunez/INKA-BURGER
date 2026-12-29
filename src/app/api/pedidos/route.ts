@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     // Quien prueba con una cuenta demo compra dentro de la demo, también por transferencia.
     const persona = probador ?? (porTransferencia ? await personalActual() : null);
     const demo = !!persona && veDemo(persona);
-    const armado = await armarPedido(p, demo);
+    const armado = await armarPedido(p, demo, async () => !!(persona ?? (await personalActual())));
     if (porTransferencia && !armado.ajustes.transferencia?.activa) throw new ErrorDePedido("Por ahora no estamos recibiendo transferencias. Elige otra forma de pago.", "medio");
     // Cambió un precio o terminó una promo con la página abierta: nadie paga un total que no vio.
     if (p.totalEsperado !== undefined && p.totalEsperado !== armado.total) {
@@ -88,6 +88,7 @@ export async function POST(req: Request) {
         costo_despacho: armado.costoDespacho,
         total: armado.total,
         acepta_publicidad: p.aceptaPublicidad,
+        ...(armado.obsequio ? { obsequio: armado.obsequio } : {}),
         ...(cliente ? { cliente_id: cliente.id } : {}),
         ...(demo ? { insumos_descontados: true, cupon_contado: true } : {}),
         // Una compra de prueba no mueve la bodega ni gasta usos del cupón.

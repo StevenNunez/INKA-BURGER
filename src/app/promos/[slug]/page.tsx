@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import Cabecera from "@/components/Cabecera";
 import CuponDelLink from "@/components/CuponDelLink";
@@ -7,7 +8,9 @@ import Pie from "@/components/Pie";
 import PildoraPedido from "@/components/PildoraPedido";
 import TarjetaPromo, { detallePromo } from "@/components/TarjetaPromo";
 import { PaginaSitio } from "@/components/Transicion";
+import { obtenerAjustes } from "@/lib/ajustes";
 import { obtenerCarta } from "@/lib/carta";
+import { volviendo } from "@/lib/local";
 import { fotoDePromo, rutaImagenPromo } from "@/lib/foto-promo";
 import { cuandoRige } from "@/lib/ofertas";
 import ListaPromos from "../ListaPromos";
@@ -24,6 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const descripcion = `${detallePromo(o, p)} · ${cuandoRige(o)}. Pide en línea en Inka Burger y te lo llevamos.`;
   return {
     title: o.nombre,
+    alternates: { canonical: `/promos/${o.slug}` },
     description: descripcion,
     openGraph: { title: `${o.nombre} · Inka Burger`, description: descripcion, url: `/promos/${o.slug}`, images: [{ url: rutaImagenPromo(o, carta.productos), width: 1200, height: 630, type: "image/jpeg", alt: o.nombre }] },
     twitter: { card: "summary_large_image", title: `${o.nombre} · Inka Burger`, description: descripcion },
@@ -54,6 +58,7 @@ async function Pildora() {
 }
 
 async function Contenido({ params }: Props) {
+  if (volviendo(await obtenerAjustes())) redirect("/");
   const { slug } = await params;
   const carta = await obtenerCarta();
   const o = carta.ofertas.find((x) => x.slug === slug);

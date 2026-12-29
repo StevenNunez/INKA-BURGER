@@ -10,10 +10,10 @@ import { direccionCompleta, distanciaAlLocal, kmTexto, paraQuien, tieneNumero, z
 import { pesos } from "./dinero";
 import { anotarError } from "./errores-servidor";
 import { devolverPago, mercadoPagoConfigurado, pagosDelPedido, type PagoMP } from "./mercadopago";
-import { cobrar, momentoDeChile } from "./ofertas";
+import { cartaDePreventa, cobrar, momentoDeChile } from "./ofertas";
 import { leerAjustes } from "./ajustes";
-import { abiertoAhora, bloqueDeAgendado, bloqueParaAhora, agendaConEspacio, revisarAgenda, textoEstado, type Ocupados } from "./local";
-import { fechaLarga, instanteDeChile, NEGOCIO } from "./negocio";
+import { abiertoAhora, bloqueDeAgendado, bloqueParaAhora, agendaConEspacio, preventaDe, revisarAgenda, textoEstado, volviendo, type Ocupados } from "./local";
+import { fechaDeRegreso, fechaLarga, instanteDeChile, NEGOCIO } from "./negocio";
 import { supabaseDeServicioObligatorio } from "./supabase/servidor";
 import { todas } from "./todas";
 import { AGREGADOS_POR_UNIDAD, PAGO_SIMULADO, type EstadoPedido, type MedioPago } from "./tipos";
@@ -202,8 +202,15 @@ async function revisarStock(lineas: LineaPedido[], salsaIncluida: string) {
 }
 
 /** Precios y nombres salen SIEMPRE de la carta en la base, nunca de lo que manda el navegador. */
-export async function armarPedido(p: EntradaPedido, demo = false) {
-  const [carta, ajustes, ocupados] = await Promise.all([leerCarta(), leerAjustes(), leerOcupados(demo)]);
+export async function armarPedido(p: EntradaPedido, demo = false, esEquipo: () => Promise<boolean> = async () => false) {
+  const [completa, ajustes, ocupados] = await Promise.all([leerCarta(), leerAjustes(), leerOcupados(demo)]);
+  const regreso = volviendo(ajustes);
+  const preventa = preventaDe(ajustes);
+  // Antes de la apertura solo compra el equipo, para probar; en preventa, cualquiera y para ese día.
+  if (regreso && !preventa && !(await esEquipo())) throw new ErrorDePedido(`Todavía no estamos recibiendo pedidos: volvemos el ${fechaDeRegreso(regreso.fecha)}.`);
+  if (preventa && p.cuando !== "agendado") throw new ErrorDePedido(`Los pedidos anticipados son para el ${fechaDeRegreso(preventa.fecha)}. Elige la hora.`, "fecha");
+  if (preventa && p.cupon) throw new ErrorDePedido("La preventa ya trae su descuento: no se suma con cupones.", "cupon");
+  const carta = preventa ? cartaDePreventa(completa, preventa) : completa;
   const agregados = new Map(carta.agregados.map((x) => [x.id, x]));
   const productos = new Map(carta.productos.map((x) => [x.id, x]));
   const salsas = new Map(carta.salsas.map((x) => [x.id, x]));
@@ -260,7 +267,7 @@ export async function armarPedido(p: EntradaPedido, demo = false) {
   const descuento = cupon?.descuento ?? 0;
   const total = subtotal - descuento + costoDespacho;
   if (total <= 0) throw new ErrorDePedido("El total del pedido no puede quedar en cero.", "cupon");
-  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, zonaId: zona.id, km, total, agendadoPara, bloque, salsas, ajustes };
+  return { lineas, subtotal, descuento, cupon: cupon?.codigo ?? null, costoDespacho, zonaId: zona.id, km, total, agendadoPara, bloque, salsas, ajustes, obsequio: preventa?.obsequio ?? null };
 }
 
 /* ------------------------------------------------------------------ pago */
@@ -291,6 +298,7 @@ type FilaPedido = {
   medio_pago?: MedioPago;
   avisado: boolean;
   es_demo: boolean;
+  obsequio?: string | null;
 };
 
 /**
@@ -488,6 +496,7 @@ async function avisarPedidoPagado(pedidoId: string) {
   const lineas: [string, string][] = [
     ...(items ?? []).map((i) => [`${i.tipo === "agregado" ? `+ ${i.cantidad} × ${i.nombre} en ${i.para}` : `${i.cantidad} × ${i.nombre}`}${i.nota ? ` (${i.nota})` : ""}`, pesos(i.precio_unit * i.cantidad)] as [string, string]),
     [`1 × Salsa de regalo: ${salsa?.nombre ?? p.salsa_incluida}`, pesos(0)],
+    ...(p.obsequio ? [[`🎁 ${p.obsequio}`, pesos(0)] as [string, string]] : []),
     ...(p.descuento ? [[`Descuento${p.cupon ? ` (${p.cupon})` : ""}`, `−${pesos(p.descuento)}`] as [string, string]] : []),
     ...(p.costo_despacho ? [["Despacho", pesos(p.costo_despacho)] as [string, string]] : []),
     ["Total pagado", pesos(p.total)],

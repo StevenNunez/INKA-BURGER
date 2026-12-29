@@ -4,7 +4,8 @@
  * (para el total que ve el cliente) y el servidor (para cobrar, que es lo que vale).
  */
 import { horaDeChile } from "./negocio";
-import type { Oferta, Producto } from "./tipos";
+import type { Regreso } from "./local";
+import type { Carta, Oferta, Producto } from "./tipos";
 
 /** `ahora` es el instante (ms), para las promos flash con hora exacta de término. */
 export type Momento = { fecha: string; minutos: number; dia: number; ahora: number };
@@ -85,6 +86,28 @@ export function precioDeVitrina(p: Pick<Producto, "id" | "precio">, ofertas: Ofe
   const una = cobrar(p, 1, ofertas, m);
   const dosPorUno = ofertas.find((o) => o.tipo === "2x1" && o.producto_id === p.id && ofertaVigente(o, m));
   return { precio: una.precioUnit, antes: una.precioUnit < p.precio ? p.precio : null, oferta: una.oferta ?? dosPorUno?.nombre ?? null, dosPorUno: !!dosPorUno };
+}
+
+/**
+ * La carta con los precios de la preventa: el descuento va en toda la comida (agregados y salsas incluidos)
+ * y reemplaza a las demás ofertas. La usan la pantalla y el cobro, así nunca muestran precios distintos.
+ */
+export function cartaDePreventa(carta: Carta, r: Regreso): Carta {
+  const rebaja = (n: number) => Math.round((n * (100 - r.porcentaje)) / 100);
+  const oferta: Oferta = {
+    id: "preventa", nombre: `Preventa ${r.porcentaje}% menos`, tipo: "porcentaje", producto_id: null, precio_oferta: null, porcentaje: r.porcentaje,
+    desde: null, hasta: null, dias: null, hora_desde: null, hora_hasta: null, inicio: null, fin: null, slug: "preventa",
+  };
+  return {
+    ...carta,
+    ofertas: [oferta],
+    ofertasVigentes: [],
+    ofertasMasTarde: [],
+    ofertasTerminadas: [],
+    productos: carta.productos.map((p) => ({ ...p, vitrina: { precio: rebaja(p.precio), antes: p.precio, oferta: oferta.nombre, dosPorUno: false } })),
+    agregados: carta.agregados.map((x) => ({ ...x, precio: rebaja(x.precio) })),
+    salsas: carta.salsas.map((x) => ({ ...x, precio_extra: rebaja(x.precio_extra) })),
+  };
 }
 
 const DIAS = ["", "lun", "mar", "mié", "jue", "vie", "sáb", "dom"];

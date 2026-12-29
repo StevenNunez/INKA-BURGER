@@ -9,8 +9,8 @@ const VISTA_PREVIA = ["facebookexternalhit", "Facebot", "WhatsApp", "TelegramBot
 export default function robots(): MetadataRoute.Robots {
   const indexar = process.env.PERMITIR_INDEXAR === "si";
   const sitio = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
-  const previa = { userAgent: VISTA_PREVIA, allow: "/", disallow: ["/panel", "/pedido/", "/pago-de-prueba/", "/api/"] };
+  const previa = { userAgent: VISTA_PREVIA, allow: "/", disallow: ["/panel", "/pedido/", "/pago-de-prueba/", "/vista-previa", "/api/"] };
   return indexar
-    ? { rules: [{ userAgent: "*", allow: "/", disallow: ["/panel", "/pedido/", "/pago-de-prueba/", "/api/"] }], host: sitio, sitemap: `${sitio}/sitemap.xml` }
+    ? { rules: [{ userAgent: "*", allow: "/", disallow: ["/panel", "/pedido/", "/pago-de-prueba/", "/vista-previa", "/api/"] }], host: sitio, sitemap: `${sitio}/sitemap.xml` }
     : { rules: [previa, { userAgent: "*", disallow: "/" }] };
 }

@@ -3,9 +3,11 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { anotarError } from "@/lib/errores-servidor";
-import { rutValido } from "@/lib/local";
+import { rutValido, volviendo } from "@/lib/local";
+import { leerAjustes } from "@/lib/ajustes";
+import { avisarALaLista, modoDelSitio, type Aviso } from "@/lib/regreso";
 import { horaDeChile, inicioDelDia, sumarDias } from "@/lib/negocio";
-import { adminOError } from "@/lib/panel";
+import { adminOError, veDemo } from "@/lib/panel";
 import { personalActual, supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 
 type Resultado = { error?: string };
@@ -88,6 +90,51 @@ export async function guardarLocal(datos: DatosDelLocal): Promise<Resultado> {
     "panel/local/guardar",
     a.user_id,
   );
+}
+
+const Regreso = z.object({
+  activo: z.boolean(),
+  fecha: Fecha,
+  preventa: z.boolean(),
+  porcentaje: z.number().int("El descuento va sin decimales.").min(1, "El descuento va de 1 a 90%.").max(90, "El descuento va de 1 a 90%."),
+  obsequio: z.string().trim().min(3, "Escribe qué obsequio llevan los pedidos anticipados.").max(80),
+});
+
+/** Enciende o apaga «Volvemos pronto» y la preventa. Apagarlo es abrir: vuelve la portada de siempre. */
+export async function guardarRegreso(datos: z.input<typeof Regreso>): Promise<Resultado> {
+  const a = await adminOError();
+  if (typeof a === "string") return { error: a };
+  const leido = Regreso.safeParse(datos);
+  if (!leido.success) return { error: leido.error.issues[0]?.message ?? "Revisa los datos." };
+  const r = leido.data;
+  if (r.activo && r.fecha < horaDeChile().fecha) return { error: "La fecha de regreso ya pasó. Elige otra, o apaga el anuncio para abrir." };
+  const ajustes = await leerAjustes();
+  // Quien ya pagó eligió ese día: primero hay que hablar con esas personas.
+  if (ajustes.regreso && ajustes.regreso.fecha !== r.fecha) {
+    const { count, error } = await supabaseDeServicioObligatorio().from("pedidos").select("id", { head: true, count: "exact" }).not("obsequio", "is", null).eq("es_demo", false).in("estado", ["pagado", "en_preparacion"]);
+    if (error) return { error: "No se pudo revisar si hay pedidos anticipados. Prueba de nuevo." };
+    if (count) return { error: `Hay ${count} ${count === 1 ? "pedido anticipado pagado" : "pedidos anticipados pagados"} para el día actual. Muévelos o cancélalos con cada cliente antes de cambiar la fecha.` };
+  }
+  return guardar({ regreso: r }, "panel/regreso", a.user_id);
+}
+
+/** Escribe a quienes dejaron su correo. De a 40: se toca de nuevo mientras queden. */
+export async function avisarInteresados(que: Aviso): Promise<Resultado & { aviso?: string }> {
+  const a = await adminOError();
+  if (typeof a === "string") return { error: a };
+  if (veDemo(a)) return { error: "La cuenta demo no manda correos." };
+  const ajustes = await leerAjustes();
+  if (!ajustes.regreso) return { error: "Primero guarda la fecha del regreso." };
+  if (que === "preventa" && modoDelSitio(ajustes) !== "preventa") return { error: "La preventa todavía no se puede comprar: falta encenderla o una forma de pago." };
+  if (que === "apertura" && volviendo(ajustes)) return { error: "Primero abre: apaga «Volvemos pronto» y guarda." };
+  try {
+    const { enviados, quedan } = await avisarALaLista(que, ajustes.regreso);
+    revalidatePath("/panel/local");
+    return { aviso: `Enviados: ${enviados}.${quedan ? ` Quedan ${quedan}: toca de nuevo.` : " Ya están todos avisados."}` };
+  } catch (e) {
+    await anotarError({ origen: "servidor", donde: "panel/regreso/avisar", error: e, usuarioId: a.user_id });
+    return { error: "No se pudo terminar de avisar. Prueba de nuevo: a nadie le llega dos veces." };
+  }
 }
 
 export type Pausar = "30" | "60" | "hoy" | "sin-hora" | "reanudar";

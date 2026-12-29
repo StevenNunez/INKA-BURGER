@@ -1,4 +1,4 @@
-import { fechaCorta, hhmm, horaDeChile, inicioDelDia, instanteDeChile, NEGOCIO, sumarDias } from "./negocio";
+import { fechaCorta, fechaDeRegreso, hhmm, horaDeChile, inicioDelDia, instanteDeChile, NEGOCIO, sumarDias } from "./negocio";
 
 /** Minutos desde medianoche, en hora de Chile. `cierra` llega hasta 1440 (medianoche). */
 export type Turno = { abre: number; cierra: number };
@@ -6,6 +6,17 @@ export type Cierre = { desde: string; hasta: string; motivo: string };
 
 /** Los datos de la cuenta para quien paga por transferencia. */
 export type Transferencia = { activa: boolean; titular: string; rut: string; banco: string; tipo: string; numero: string; correo: string };
+
+/** «Volvemos pronto»: mientras está activo, la portada anuncia el regreso y no se vende, salvo en preventa. */
+export type Regreso = {
+  activo: boolean;
+  /** Día de la apertura, AAAA-MM-DD. */
+  fecha: string;
+  /** Anunciar la preventa. Se puede comprar recién cuando además hay cómo pagar (ver `modoDelSitio`). */
+  preventa: boolean;
+  porcentaje: number;
+  obsequio: string;
+};
 
 /** Lo que el local cambia desde Panel → Local. */
 export type Ajustes = {
@@ -26,6 +37,7 @@ export type Ajustes = {
   /** Hora peak: minutos que se suman a la demora, hasta una hora. */
   extra: { minutos: number; hasta: string } | null;
   transferencia: Transferencia | null;
+  regreso: Regreso | null;
 };
 
 export const AJUSTES_BASE: Ajustes = {
@@ -40,7 +52,21 @@ export const AJUSTES_BASE: Ajustes = {
   tope: null,
   extra: null,
   transferencia: null,
+  regreso: null,
 };
+
+/* ----------------------------------------------------------------- regreso */
+
+/** El anuncio de regreso, si está encendido. */
+export const volviendo = (a: Ajustes): Regreso | null => (a.regreso?.activo ? a.regreso : null);
+/** La preventa, si está anunciada: los pedidos son solo para el día de la apertura. */
+export const preventaDe = (a: Ajustes): Regreso | null => (a.regreso?.activo && a.regreso.preventa ? a.regreso : null);
+
+/** El instante en que abre ese día, según el horario del local. */
+export function aperturaDe(a: Ajustes, r: Regreso): Date {
+  const turno = turnoDe(a, r.fecha) ?? a.horario.find((t) => t) ?? { abre: 750 };
+  return instanteDeChile(r.fecha, turno.abre)!;
+}
 
 /* ----------------------------------------------------------------- horario */
 
@@ -81,6 +107,8 @@ function proximaApertura(a: Ajustes, ahora: Date): Date | null {
 /** "Abierto · hasta 23:00", "En pausa · volvemos a las 20:30", "Cerrado · abrimos mañana a las 12:30". */
 export function textoEstado(a: Ajustes, ahora = new Date()): { abierto: boolean; texto: string } {
   const { fecha } = horaDeChile(ahora);
+  const regreso = volviendo(a);
+  if (regreso) return { abierto: false, texto: `Volvemos el ${fechaDeRegreso(regreso.fecha)}` };
   if (abiertoAhora(a, ahora)) return { abierto: true, texto: `Abierto · hasta ${hhmm(turnoDe(a, fecha)!.cierra)}` };
   const vuelta = proximaApertura(a, ahora);
   if (!vuelta) return { abierto: false, texto: "Por ahora no estamos recibiendo pedidos" };
@@ -129,13 +157,15 @@ export function opcionesDeAgenda(a: Ajustes, ahora = new Date()) {
   const minimo = horaDeChile(new Date(Math.max(ahora.getTime() + NEGOCIO.agendaMinimoMinutos * 60_000, pausa) + 59_999));
   const hoy = horaDeChile(ahora).fecha;
   const dias: { fecha: string; etiqueta: string; horas: number[] }[] = [];
-  for (let i = 0; i < NEGOCIO.agendaMaximoDias; i++) {
-    const fecha = sumarDias(hoy, i);
+  // En preventa se pide solo para el día de la apertura, aunque falte más de una semana.
+  const preventa = preventaDe(a);
+  const fechas = preventa ? [preventa.fecha] : Array.from({ length: NEGOCIO.agendaMaximoDias }, (_, i) => sumarDias(hoy, i));
+  for (const fecha of fechas) {
     const t = turnoDe(a, fecha);
     if (!t || fecha < minimo.fecha) continue;
     const horas: number[] = [];
     for (let m = t.abre; m <= t.cierra - ANTES_DEL_CIERRE; m += 15) if (fecha > minimo.fecha || m >= minimo.minutos) horas.push(m);
-    if (horas.length) dias.push({ fecha, etiqueta: i === 0 ? "Hoy" : i === 1 ? "Mañana" : fechaCorta(fecha), horas });
+    if (horas.length) dias.push({ fecha, etiqueta: fecha === hoy ? "Hoy" : fecha === sumarDias(hoy, 1) ? "Mañana" : fechaCorta(fecha), horas });
   }
   return dias;
 }
@@ -144,6 +174,8 @@ export function opcionesDeAgenda(a: Ajustes, ahora = new Date()) {
 export function revisarAgenda(a: Ajustes, fecha: string, minutos: number, ahora = new Date()): string | null {
   if (sinVuelta(a)) return "Por ahora no estamos recibiendo pedidos. Vuelve a intentarlo más tarde.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return "Esa fecha no es válida.";
+  const preventa = preventaDe(a);
+  if (preventa && fecha !== preventa.fecha) return `Los pedidos anticipados son para el ${fechaDeRegreso(preventa.fecha)}.`;
   const t = turnoDe(a, fecha);
   if (!t) return "Ese día no abrimos. Elige otro.";
   if (minutos < t.abre || minutos > t.cierra - ANTES_DEL_CIERRE) return `Elige una hora entre ${hhmm(t.abre)} y ${hhmm(t.cierra - ANTES_DEL_CIERRE)}.`;
@@ -151,7 +183,7 @@ export function revisarAgenda(a: Ajustes, fecha: string, minutos: number, ahora 
   if (!d) return "Esa fecha no es válida.";
   const diff = d.getTime() - ahora.getTime();
   if (diff < (NEGOCIO.agendaMinimoMinutos - MARGEN_MINUTOS) * 60_000) return `Agenda con al menos ${NEGOCIO.agendaMinimoMinutos} minutos de anticipación.`;
-  if (diff > NEGOCIO.agendaMaximoDias * 86_400_000) return `Puedes agendar hasta ${NEGOCIO.agendaMaximoDias} días adelante.`;
+  if (!preventa && diff > NEGOCIO.agendaMaximoDias * 86_400_000) return `Puedes agendar hasta ${NEGOCIO.agendaMaximoDias} días adelante.`;
   if (a.pausa?.hasta && d < new Date(a.pausa.hasta)) return "A esa hora no estamos recibiendo pedidos. Elige una más tarde.";
   return null;
 }

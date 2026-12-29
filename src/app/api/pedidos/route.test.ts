@@ -170,3 +170,34 @@ it("un cupón de un uso por persona no sirve dos veces, aunque cambie el formato
   expect(await (await conCupon({ telefono: "911111111" })).json()).toMatchObject({ campo: "cupon", error: expect.stringContaining("uno por persona") });
   expect((await conCupon({ telefono: "+56922222222" })).status).toBe(200);
 });
+
+const volvemos = (preventa: boolean) => {
+  m.base.tablas.ajustes_local = [{ id: 1, horario: Array(7).fill({ abre: 750, cierra: 1380 }), cierres: [], pausa: null, telefono: "", instagram: "", razon_social: "", rut: "", demora_retiro: "20", demora_delivery: "40", regreso: { activo: true, fecha: "2027-01-20", preventa, porcentaje: 20, obsequio: "Papas de regalo" } }];
+};
+const ANTICIPADO = { cuando: "agendado", fecha: "2027-01-20", minutos: 1200 };
+
+it("antes de abrir, el público no puede comprar; el equipo sí, para probar", async () => {
+  volvemos(false);
+  const r = await pedir(19970);
+  expect(r.status).toBe(400);
+  expect((await r.json()).error).toContain("volvemos el 20 de enero");
+  m.persona = { email: "ana@inka.cl" };
+  expect((await pedir(19970)).status).toBe(200);
+  expect(m.base.tablas.pedidos[0]).not.toHaveProperty("obsequio");
+});
+
+it("en preventa cobra 20% menos en toda la comida, no en el despacho, y anota el obsequio", async () => {
+  volvemos(true);
+  // 2 × 7.192 + tocino 960 + salsa 400 + despacho 1.990
+  const r = await pedir(17734, { ...ANTICIPADO, items: [{ productoId: "criolla", cantidad: 2, agregados: [{ id: "tocino", cantidad: 1 }] }], extras: [{ salsaId: "aji", cantidad: 1 }] });
+  expect(r.status).toBe(200);
+  expect(m.base.tablas.pedidos[0]).toMatchObject({ total: 17734, costo_despacho: 1990, obsequio: "Papas de regalo", agendado_para: "2027-01-20T23:00:00.000Z" });
+});
+
+it("en preventa no se pide para ahora, para otro día ni con cupón", async () => {
+  volvemos(true);
+  expect(await (await pedir()).json()).toMatchObject({ campo: "fecha" });
+  expect(await (await pedir(undefined, { ...ANTICIPADO, fecha: "2026-12-24" })).json()).toMatchObject({ campo: "fecha" });
+  expect(await (await pedir(undefined, { ...ANTICIPADO, cupon: "INKA10" })).json()).toMatchObject({ campo: "cupon" });
+  expect(m.base.tablas.pedidos).toHaveLength(0);
+});

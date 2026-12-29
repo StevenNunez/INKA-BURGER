@@ -58,6 +58,8 @@ export interface CorreoDatos {
   responderA?: string;
   /** Correos de publicidad: el enlace para no recibir más. */
   baja?: string;
+  /** Por qué le llega, si no es por aceptar ofertas. */
+  motivoBaja?: string;
 }
 
 /** Correo con la cara de Inka Burger: cabecera carbón con el logo, franja dorada, tarjeta y pie con Teo Labs. */
@@ -102,7 +104,7 @@ ${d.boton ? `<a href="${escapar(d.boton.url)}" style="display:inline-block;backg
 ${escapar(pie)}<br>
 Enviado desde <a href="${escapar(url)}" style="color:#f1c600">${escapar(url.replace(/^https?:\/\//, ""))}</a><br>
 Desarrollado por <a href="https://www.teolabs.app" target="_blank" rel="noopener noreferrer" style="text-decoration:none">${teoLabsDegradado()}</a> ®
-${d.baja ? `<br>Te escribimos porque aceptaste recibir ofertas. <a href="${escapar(d.baja)}" style="color:#f1c600">No quiero recibir más</a>` : ""}
+${d.baja ? `<br>${escapar(d.motivoBaja ?? "Te escribimos porque aceptaste recibir ofertas.")} <a href="${escapar(d.baja)}" style="color:#f1c600">No quiero recibir más</a>` : ""}
 </td></tr></table></td></tr></table></body></html>`;
 
   const texto = [

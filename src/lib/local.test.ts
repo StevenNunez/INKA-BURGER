@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abiertoAhora, AJUSTES_BASE, horarioTexto, opcionesDeAgenda, revisarAgenda, rutValido, textoEstado, vencimientoDelPago, type Ajustes } from "./local";
+import { abiertoAhora, AJUSTES_BASE, aperturaDe, horarioTexto, opcionesDeAgenda, revisarAgenda, rutValido, textoEstado, type Ajustes, vencimientoDelPago } from "./local";
 import { instanteDeChile } from "./negocio";
 
 // En diciembre Chile está en UTC-3: las 22:55 son las 01:55 UTC del día siguiente. El 22-12-2026 es martes.
@@ -82,4 +82,28 @@ it("escribe el horario agrupando los días", () => {
 it("revisa el dígito del RUT", () => {
   expect(rutValido("12345678-5")).toBe("12.345.678-5");
   expect(rutValido("12.345.678-4")).toBeNull();
+});
+
+describe("volvemos pronto", () => {
+  const base = { ...AJUSTES_BASE, regreso: { activo: true, fecha: "2027-01-20", preventa: true, porcentaje: 20, obsequio: "Un obsequio" } };
+  const HOY = new Date("2026-12-29T15:00:00Z");
+
+  it("anuncia la fecha en vez del horario y sabe a qué hora abre", () => {
+    expect(textoEstado(base, HOY)).toEqual({ abierto: false, texto: "Volvemos el 20 de enero" });
+    expect(aperturaDe(base, base.regreso).toISOString()).toBe("2027-01-20T15:30:00.000Z");
+  });
+
+  it("en preventa solo se agenda el día de la apertura, aunque falten semanas", () => {
+    const dias = opcionesDeAgenda(base, HOY);
+    expect(dias.map((d) => d.fecha)).toEqual(["2027-01-20"]);
+    expect(dias[0].horas[0]).toBe(750);
+    expect(revisarAgenda(base, "2027-01-20", 1200, HOY)).toBeNull();
+    expect(revisarAgenda(base, "2026-12-30", 1200, HOY)).toContain("20 de enero");
+  });
+
+  it("sin preventa, la agenda del equipo sigue siendo la de siempre", () => {
+    const a = { ...base, regreso: { ...base.regreso, preventa: false } };
+    expect(opcionesDeAgenda(a, HOY)[0].fecha).toBe("2026-12-29");
+    expect(revisarAgenda(a, "2027-01-20", 1200, HOY)).toContain("7 días");
+  });
 });

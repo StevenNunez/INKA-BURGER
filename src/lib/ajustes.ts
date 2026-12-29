@@ -22,6 +22,7 @@ export async function leerAjustes(): Promise<Ajustes> {
     tope: f.tope_pedidos ?? null,
     extra: f.demora_extra ?? null,
     transferencia: f.transferencia ?? null,
+    regreso: f.regreso ?? null,
   };
 }
 

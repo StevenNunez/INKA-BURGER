@@ -54,6 +54,12 @@ export function sumarDias(fecha: string, dias: number) {
 export const fechaCorta = (fecha: string) =>
   new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }).format(new Date(`${fecha}T12:00:00Z`)).replace(",", "");
 
+/** "2027-01-20" → "20 de enero". */
+export const fechaDeRegreso = (fecha: string) => new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${fecha}T12:00:00Z`));
+/** "2027-01-20" → "miércoles 20 de enero de 2027". */
+export const fechaCompleta = (fecha: string) =>
+  new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${fecha}T12:00:00Z`)).replace(",", "");
+
 /** Convierte fecha + hora de Chile a un instante. Prueba los dos desfases posibles de Chile (-03 y -04). */
 export function instanteDeChile(fecha: string, minutos: number): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;

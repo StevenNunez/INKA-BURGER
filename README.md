@@ -38,6 +38,9 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 | | |
 |---|---|
 | **Carta** | Burgers, sándwiches y combos con foto, descripción y precio, leídos de la base. La Tocinathor XXL tiene su propia sección. |
+| **Splash** | Al llegar a la portada, el logo se arma pieza por pieza y vuela a su lugar. Sale una vez por visita, se salta con un toque y respeta «reducir movimiento». |
+| **Volvemos pronto** | Antes de abrir (o de reabrir), la portada anuncia la fecha con cuenta regresiva y un adelanto de la carta sin precios. Quien quiera deja su correo y recibe el aviso. |
+| **Pedido anticipado** | Se pide desde antes para el día de la apertura, con un descuento en toda la comida y un obsequio por pedido. |
 | **Ofertas** | Precio rebajado (tachado en la carta), porcentaje y 2x1, en los días y horas que fije el local, con una franja «Hoy» en la portada y todas juntas en `/promos`. Si a un producto le tocan dos, se aplica la que más le conviene al cliente. |
 | **Promos flash** | Ofertas por pocas horas, con cuenta regresiva; se apagan solas al terminar. |
 | **Agotados** | Lo que no alcanza en bodega se ve en gris y no se puede pedir. |
@@ -73,6 +76,7 @@ Vender por Instagram y WhatsApp funciona hasta que no da abasto. Entonces aparec
 |---|---|
 | **Acceso** | «Acceso del local» en el pie del sitio. Con un código que llega al correo. Solo entra quien está en el equipo; las secciones de gestión son solo para administradores. |
 | **Local** | Horario de cada día, feriados y vacaciones, teléfono, Instagram, tiempos de entrega y datos legales. Lo que se guarda cambia en el sitio al tiro. |
+| **Regreso y preventa** | Un interruptor cambia el sitio entre anuncio y venta. Se elige la fecha, el descuento y el obsequio, se ve cuánta gente dejó su correo y se le avisa. El equipo revisa el sitio completo en una vista previa y hace compras de prueba. |
 | **Pausar pedidos** | Si el turno no da abasto, se frenan por 30 minutos, 1 hora, el resto del día o hasta reanudar. Con hora de vuelta, se quita sola. |
 | **Cuenta de muestra** | Ve solo pedidos y clientes de ejemplo; el equipo real, solo los de verdad. |
 | **Equipo** | Un administrador da o quita acceso con el correo de la persona, y elige si ve solo los pedidos o todo. La cuenta de soporte técnico sale identificada y no se puede quitar desde ahí. |
@@ -191,8 +195,8 @@ src/
 │   ├── promos/                  promos de hoy, y una página con imagen propia para compartir cada una
 │   ├── terminos/ · privacidad/  textos legales
 │   ├── panel/                   panel del local: pedidos, impresión, carta, insumos, ofertas, clientes, repartidores, reseñas, números, local y equipo
-│   ├── opengraph-image.jpg      vista previa al compartir por WhatsApp o redes (logo al centro)
-│   ├── sitemap.ts               páginas para los buscadores
+│   ├── vista-previa/            el sitio completo antes de abrir, solo para el equipo
+│   ├── sitemap.ts               páginas para los buscadores (sin borradores ni promos antes de abrir)
 │   ├── robots.ts                sin indexar hasta que PERMITIR_INDEXAR sea «si»; las vistas previas al compartir sí pasan
 │   └── api/
 │       ├── pedidos/             crea el pedido y la preferencia de pago
@@ -231,7 +235,7 @@ En Vercel (framework Next.js), con estas variables (ver `.env.example`):
 | `ADMIN_EMAIL` | Casilla del local; `PEDIDOS_EMAIL` y `AVISO_ERRORES_A` la reemplazan si se quieren separar |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Notificaciones en el teléfono. Se crean una vez: cambiarlas apaga los avisos de todos |
 | `SOPORTE_EMAIL` | Correo de la cuenta de soporte técnico del panel |
-| `PERMITIR_INDEXAR` | `si` al lanzar con dominio y precios definitivos; mientras tanto el sitio no aparece en buscadores |
+| `PERMITIR_INDEXAR` | `si` para aparecer en buscadores. Se puede encender con «Volvemos pronto» activo, porque esa portada no muestra precios |
 
 - **Mercado Pago:** la URL de notificaciones es `https://<dominio>/api/mercadopago/webhook`. El sitio la manda en cada pago cuando corre en https.
 - **Supabase:** en Auth → URL Configuration, el Site URL es el dominio real.

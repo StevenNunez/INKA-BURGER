@@ -10,8 +10,8 @@ import { guardarDatos, leerDatos } from "@/lib/datos-guardados";
 import { distanciaAlLocal, kmTexto, tieneNumero, zonaPara } from "@/lib/despacho";
 import { pesos } from "@/lib/dinero";
 import { mensajeParaPersona } from "@/lib/errores";
-import { abiertoAhora, agendaConEspacio, bloqueParaAhora, demoraTexto, extraVigente, opcionesDeAgenda, textoEstado, type Ajustes, type Ocupados } from "@/lib/local";
-import { hhmm, NEGOCIO } from "@/lib/negocio";
+import { abiertoAhora, agendaConEspacio, bloqueParaAhora, demoraTexto, extraVigente, opcionesDeAgenda, preventaDe, textoEstado, type Ajustes, type Ocupados } from "@/lib/local";
+import { fechaDeRegreso, hhmm, NEGOCIO } from "@/lib/negocio";
 import { momentoDeChile } from "@/lib/ofertas";
 import { AGREGADOS_POR_UNIDAD, type Carta, type MedioPago } from "@/lib/tipos";
 import { anotarPagando, guardarUltimoPedido, leerUltimaCompra } from "@/lib/ultimo-pedido";
@@ -91,6 +91,8 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
   const transfiere = !!ajustes.transferencia?.activa;
   const conTarjeta = tarjeta !== "no" || !transfiere;
   const sinPago = tarjeta === "no" && !transfiere;
+  /** Pedido anticipado: todo es para el día de la apertura. */
+  const preventa = preventaDe(ajustes);
   const router = useRouter();
   const c = useCarrito();
   // El formulario recién se muestra con el carrito ya leído (en el navegador), así que
@@ -117,7 +119,7 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
     if (typeof window === "undefined") return base;
     try {
       const guardado = leerDatos();
-      return { ...base, ...(guardado ?? {}), ...(abiertoAhora(ajustes) ? {} : { cuando: "agendado" as const }) };
+      return { ...base, ...(guardado ?? {}), ...(preventa ? { cuando: "agendado" as const, fecha: preventa.fecha } : abiertoAhora(ajustes) ? {} : { cuando: "agendado" as const }) };
     } catch {
       return base;
     }
@@ -144,7 +146,7 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
         .filter((d) => d.horas.length),
     [c.listo, f.cuando, ajustes, ocupados], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const abierto = useMemo(() => (c.listo ? abiertoAhora(ajustes) : true), [c.listo, f.cuando, tic, ajustes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const abierto = useMemo(() => (c.listo ? !preventa && abiertoAhora(ajustes) : true), [c.listo, f.cuando, tic, ajustes]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Cuánto se atrasa uno "para ahora" por los que ya están en la plancha. Null: está llena. */
   const cupo = useMemo(() => (c.listo ? bloqueParaAhora(ajustes, ocupados) : { atraso: 0 }), [c.listo, tic, ajustes, ocupados]); // eslint-disable-line react-hooks/exhaustive-deps
   const demora = useMemo(() => (c.listo ? demoraTexto(ajustes, new Date(), cupo?.atraso) : ajustes.demora.delivery), [c.listo, tic, ajustes, cupo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -194,7 +196,7 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
   // Un código que llegó por un link de redes (/promos?cupon=…) se aplica solo, una vez que hay algo que descontar.
   const hayQueCobrar = cuenta.subtotal > 0;
   useEffect(() => {
-    if (!hayQueCobrar || codigoAplicado) return;
+    if (!hayQueCobrar || codigoAplicado || preventa) return;
     const t = setTimeout(() => {
       let cod: string | null = null;
       try {
@@ -437,7 +439,7 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
         </Bloque>
 
         <Bloque n={3} titulo="¿Dónde te lo llevamos?">
-          <p className="text-[15px] text-texto-2">Trabajamos solo con delivery. Llega en {demora} min.{conDemanda && <span className="font-semibold text-aviso"> Hay harta demanda en este momento.</span>}</p>
+          <p className="text-[15px] text-texto-2">Trabajamos solo con delivery. {preventa ? `Te lo llevamos el ${fechaDeRegreso(preventa.fecha)}, a la hora que elijas.` : `Llega en ${demora} min.`}{!preventa && conDemanda && <span className="font-semibold text-aviso"> Hay harta demanda en este momento.</span>}</p>
           <Direccion
             valor={f}
             onCambiar={(v) => {
@@ -451,6 +453,8 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
         </Bloque>
 
         <Bloque n={4} titulo="¿Para cuándo?">
+          {preventa && <p id="paso-fecha" className="text-[17px]">Tu pedido anticipado te llega el <b>{fechaDeRegreso(preventa.fecha)}</b>, el día que volvemos. Elige la hora.</p>}
+          {!preventa && (
           <div id="paso-fecha" className="flex flex-col gap-3 sm:flex-row">
             <Opcion
               activa={f.cuando === "ahora"}
@@ -460,6 +464,7 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
             />
             <Opcion activa={f.cuando === "agendado"} onClick={() => pon("cuando", "agendado")} titulo="Agendar" detalle={`Hasta ${NEGOCIO.agendaMaximoDias} días adelante`} />
           </div>
+          )}
           {sinPedidos && <p className="text-[15px] font-semibold text-aviso">Por ahora no estamos recibiendo pedidos. Lo que elegiste queda guardado: vuelve en un rato.</p>}
           {f.cuando === "agendado" && !sinPedidos && (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -580,6 +585,12 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
               <span>1 × Salsa de regalo</span>
               <span className="font-semibold">{pesos(0)}</span>
             </li>
+            {preventa && (
+              <li className="flex justify-between gap-3 text-lechuga-osc">
+                <span>🎁 {preventa.obsequio}</span>
+                <span className="font-semibold">{pesos(0)}</span>
+              </li>
+            )}
             {cupon && descuento > 0 && (
               <li className="flex justify-between gap-3 text-lechuga-osc">
                 <span>
@@ -601,6 +612,8 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
 
           {cuenta.ahorro > 0 && <p className="mt-2 text-right text-[13px] font-semibold text-lechuga-osc">Te ahorras {pesos(cuenta.ahorro + descuento)}</p>}
 
+          {/* La preventa ya trae su descuento y no se suma con cupones. */}
+          {!preventa && (
           <form
             className="mt-4 flex gap-2"
             onSubmit={(e) => {
@@ -634,6 +647,7 @@ export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Ca
               </>
             )}
           </form>
+          )}
           {errores.cupon && <p className="mt-2 text-[13px] font-semibold text-tomate">{errores.cupon}</p>}
 
           {transfiere && conTarjeta && (
