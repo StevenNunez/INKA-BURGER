@@ -5,6 +5,7 @@ import { useRef, useSyncExternalStore } from "react";
 import { leerUltimoPedido, suscribirUltimoPedido } from "@/lib/ultimo-pedido";
 import { enlacesDe } from "@/lib/enlaces";
 import type { ModoSitio } from "@/lib/regreso";
+import LetrasInka from "./LetrasInka";
 import CambioTema from "./CambioTema";
 
 /**
@@ -24,7 +25,7 @@ export default function MenuMovil({ modo }: { modo: ModoSitio }) {
         onClick={() => dialogo.current?.showModal()}
         aria-label={pedido ? "Abrir el menú. Tienes un pedido en curso" : "Abrir el menú"}
         aria-haspopup="dialog"
-        className="relative grid h-11 w-11 shrink-0 place-items-center text-texto transition-colors hover:text-destaque md:hidden"
+        className="relative -mr-2 grid h-11 w-11 shrink-0 place-items-center text-texto transition-colors hover:text-destaque lg:hidden"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
           <path d="M3 6h18M3 12h18M3 18h18" />
@@ -40,7 +41,7 @@ export default function MenuMovil({ modo }: { modo: ModoSitio }) {
       >
         <div className="flex min-h-full flex-col px-6 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <div className="flex h-16 shrink-0 items-center justify-between">
-            <p className="font-display text-[26px] leading-none tracking-[0.04em] text-destaque">INKA BURGER</p>
+            <LetrasInka className="w-[180px]" />
             <button type="button" onClick={cerrar} aria-label="Cerrar el menú" className="-mr-2 grid h-11 w-11 place-items-center hover:text-destaque">
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
                 <path d="M5 5l14 14M19 5L5 19" />
