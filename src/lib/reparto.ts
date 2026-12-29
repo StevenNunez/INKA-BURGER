@@ -82,9 +82,9 @@ export async function resolverPostulacion(id: string, si: boolean, demo: boolean
     try {
       await enviarCorreo({
         para: r.email,
-        asunto: "Ya puedes repartir con Inka Burger 🛵",
+        asunto: "Ya puedes tomar envíos de Inka Burger 🛵",
         vistaPrevia: "El local aprobó tu cuenta.",
-        subtitulo: "Reparto",
+        subtitulo: "Envíos",
         titulo: `¡Todo listo, ${r.nombre.split(" ")[0]}!`,
         resumen: [],
         mensaje: "Cuando quieras repartir, entra y toca «Estoy activo». Activa también los avisos: cada envío nuevo suena en tu teléfono y se lo queda quien lo acepta primero.",

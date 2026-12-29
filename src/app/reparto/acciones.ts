@@ -12,7 +12,7 @@ const Postulacion = z.object({
   nombre: z.string().trim().min(5, "Escribe tu nombre y apellido.").max(60),
   telefono: z.string().transform((t) => t.replace(/[\s()-]/g, "")).pipe(z.string().regex(/^\+?\d{8,15}$/, "Escribe un teléfono válido, por ejemplo +56 9 1234 5678.")),
   vehiculo: z.enum(["moto", "auto", "bicicleta"], "Elige en qué repartes."),
-  mayor: z.literal(true, "Para repartir tienes que ser mayor de 18 y tener tus papeles al día."),
+  mayor: z.literal(true, "Para tomar envíos tienes que marcar la última casilla."),
 });
 
 export async function quieroRepartir(datos: unknown): Promise<Resultado> {

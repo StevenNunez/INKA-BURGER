@@ -55,7 +55,7 @@ export function Inscribirme({ nombre: n0, telefono: t0 }: { nombre: string; tele
       </fieldset>
       <label className="flex min-h-11 items-start gap-3 text-[15px]">
         <input type="checkbox" name="mayor" checked={f.mayor} onChange={(e) => setF({ ...f, mayor: e.target.checked })} className="mt-1 h-5 w-5 shrink-0 accent-corona" />
-        Soy mayor de 18 y, si reparto en moto o auto, tengo mi licencia y los papeles al día.
+        Reparto por mi cuenta, soy mayor de 18 y, si uso moto o auto, tengo mi licencia y los papeles al día. Uso los datos del cliente solo para entregarle su pedido.
       </label>
       <button disabled={ocupado} className={BOTON}>
         {ocupado ? "Enviando…" : "Quiero repartir"}

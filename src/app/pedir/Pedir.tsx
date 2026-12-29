@@ -83,8 +83,14 @@ function Opcion({ activa, onClick, titulo, detalle }: { activa: boolean; onClick
   );
 }
 
-export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta: Carta; ajustes: Ajustes; ocupados: Ocupados; conTarjeta: boolean }) {
+/** En el orden en que aparecen en la página: el primero es al que se lleva a la persona. */
+const ORDEN = ["salsaIncluida", "direccion", "fecha", "nombre", "telefono", "email", "medio"] as const;
+
+/** `tarjeta`: "prueba" es el equipo del local con el pago simulado; "no", todavía no hay cómo pagar con tarjeta. */
+export default function Pedir({ carta, ajustes, ocupados, tarjeta }: { carta: Carta; ajustes: Ajustes; ocupados: Ocupados; tarjeta: "si" | "prueba" | "no" }) {
   const transfiere = !!ajustes.transferencia?.activa;
+  const conTarjeta = tarjeta !== "no" || !transfiere;
+  const sinPago = tarjeta === "no" && !transfiere;
   const router = useRouter();
   const c = useCarrito();
   // El formulario recién se muestra con el carrito ya leído (en el navegador), así que
@@ -219,13 +225,15 @@ export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta:
     if (!f.salsaIncluida) e.salsaIncluida = "Elige tu salsa de regalo.";
     if (cuenta.agotados.length) e.general = `${cuenta.agotados.join(" y ")} se agotó por hoy. Quítalo para seguir.`;
     setErrores(e);
-    const primero = Object.keys(e)[0];
-    if (primero) document.querySelector<HTMLElement>(`[name="${primero}"]`)?.focus();
-    return !primero;
+    return !Object.keys(e).length;
   }
 
+  /** Espera a que el aviso esté dibujado y lo deja a la vista. */
+  const mostrarFalta = () => void setTimeout(() => document.querySelector("#boleta [role=alert]")?.scrollIntoView({ block: "center" }), 50);
+
   async function pagar() {
-    if (enviando || !revisar()) return;
+    if (enviando) return;
+    if (!revisar()) return mostrarFalta();
     setEnviando(true);
     try {
       const { nombre, apodo, telefono, email, direccion, detalle, lat, lon, confirmada } = f;
@@ -264,6 +272,7 @@ export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta:
         if (datos.campo === "fecha") router.refresh(); // el local cambió su horario o pausó: trae lo nuevo
         setErrores(datos.campo ? { [datos.campo]: datos.error } : { general: datos.error ?? "No pudimos crear tu pedido. Prueba de nuevo." });
         setEnviando(false);
+        mostrarFalta();
         return;
       }
       if (datos.seguimiento) {
@@ -275,6 +284,16 @@ export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta:
       setErrores({ general: mensajeParaPersona(e, "pedir/pagar") });
       setEnviando(false);
     }
+  }
+
+  /** Todo lo que falta, para mostrarlo junto al botón: el campo puede estar muy arriba, fuera de la vista. */
+  const faltan = Object.entries(errores)
+    .filter(([k, texto]) => texto && k !== "general" && k !== "cupon")
+    .sort(([a], [b]) => (ORDEN as readonly string[]).indexOf(a) - (ORDEN as readonly string[]).indexOf(b));
+  function llevarA(campo: string) {
+    const bloque = document.getElementById(`paso-${campo}`) ?? document.querySelector<HTMLElement>(`[name="${campo}"]`);
+    bloque?.scrollIntoView({ block: "center" });
+    document.querySelector<HTMLElement>(`[name="${campo}"]`)?.focus({ preventScroll: true });
   }
 
   if (!c.listo) return <div className="mt-10 h-64 animate-pulse rounded-lg bg-superficie" />;
@@ -394,7 +413,7 @@ export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta:
 
         <Bloque n={2} titulo="Tu salsa de regalo">
           <p className="text-[15px] text-texto-2">Cada pedido incluye un pote de 2 oz. ¿Cuál quieres?</p>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Salsa de regalo">
+          <div id="paso-salsaIncluida" className="flex flex-wrap gap-2" role="radiogroup" aria-label="Salsa de regalo">
             {carta.salsas.map((s, i) => (
               <button
                 key={s.id}
@@ -432,7 +451,7 @@ export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta:
         </Bloque>
 
         <Bloque n={4} titulo="¿Para cuándo?">
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div id="paso-fecha" className="flex flex-col gap-3 sm:flex-row">
             <Opcion
               activa={f.cuando === "ahora"}
               onClick={() => abierto && pon("cuando", "ahora")}
@@ -637,18 +656,41 @@ export default function Pedir({ carta, ajustes, ocupados, conTarjeta }: { carta:
             </fieldset>
           )}
 
-          {errores.general && <p className="mt-4 rounded-md bg-tomate px-3 py-2 text-[14px] font-semibold text-white">{errores.general}</p>}
+          {faltan.length > 0 && (
+            <div role="alert" className="mt-4 rounded-md border-2 border-tomate px-3 py-2 text-[14px]">
+              <p className="font-semibold text-tomate">Falta esto para seguir:</p>
+              <ul>
+                {faltan.map(([campo, texto]) => (
+                  <li key={campo}>
+                    <button type="button" onClick={() => llevarA(campo)} className="min-h-10 w-full py-1.5 text-left underline underline-offset-2">
+                      {texto}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {sinPago && (
+            <p className="mt-4 rounded-md border-2 border-tinta/30 px-3 py-2 text-[14px]">
+              <b>Estamos por abrir:</b> todavía no se puede pagar en línea. Si eres del equipo y quieres probar,{" "}
+              <Link href="/panel/entrar" className="underline underline-offset-2">
+                entra con tu cuenta
+              </Link>{" "}
+              y vuelve aquí.
+            </p>
+          )}
+          {errores.general && <p role="alert" className="mt-4 rounded-md bg-tomate px-3 py-2 text-[14px] font-semibold text-white">{errores.general}</p>}
 
           <button
             type="button"
             onClick={pagar}
-            disabled={enviando || sinPedidos || cuenta.agotados.length > 0}
-            className="boton-duro mt-5 flex h-14 w-full items-center justify-center gap-2 border-2 border-tinta bg-corona font-display text-[26px] tracking-[0.05em] text-carbon"
+            disabled={enviando || sinPedidos || sinPago || cuenta.agotados.length > 0}
+            className="boton-duro mt-5 flex h-14 w-full items-center justify-center gap-2 border-2 border-tinta bg-corona font-display text-[26px] tracking-[0.05em] text-carbon disabled:opacity-60"
           >
-            {sinPedidos ? "En pausa por ahora" : enviando ? (f.medio === "transferencia" ? "Creando tu pedido…" : "Abriendo Mercado Pago…") : f.medio === "transferencia" ? `Transferir ${pesos(total)}` : `Pagar ${pesos(total)}`}
+            {sinPedidos ? "En pausa por ahora" : enviando ? (f.medio === "transferencia" ? "Creando tu pedido…" : tarjeta === "prueba" ? "Abriendo la prueba…" : "Abriendo Mercado Pago…") : f.medio === "transferencia" ? `Transferir ${pesos(total)}` : tarjeta === "prueba" ? `Compra de prueba ${pesos(total)}` : `Pagar ${pesos(total)}`}
           </button>
           <p className="mt-3 text-center text-[13px] text-tinta/75">
-            {f.medio === "transferencia" ? "Te mostramos los datos de la cuenta. Tu pedido entra a la plancha cuando confirmamos la transferencia." : "Pagas en Mercado Pago, con tarjeta o saldo. Vuelves aquí para seguir tu pedido."}
+            {f.medio === "transferencia" ? "Te mostramos los datos de la cuenta. Tu pedido entra a la plancha cuando confirmamos la transferencia." : tarjeta === "prueba" ? "Estás con tu cuenta del equipo: el pago es simulado y no se cobra nada." : "Pagas en Mercado Pago, con tarjeta o saldo. Vuelves aquí para seguir tu pedido."}
           </p>
           <p className="mt-2 text-center text-[13px] text-tinta/75">
             Al pagar aceptas los <Link href="/terminos" target="_blank" className="underline underline-offset-2">términos</Link> y la <Link href="/privacidad" target="_blank" className="underline underline-offset-2">política de privacidad</Link>.

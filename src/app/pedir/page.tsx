@@ -18,8 +18,9 @@ export const metadata: Metadata = { title: "Tu pedido" };
 /** Cuánta plancha hay tomada, leído en el momento. Si no se puede, se muestra sin tope: al pagar se revisa igual. */
 async function ConCupos({ carta, ajustes }: { carta: Carta; ajustes: Ajustes }) {
   await connection();
-  const ocupados = await leerOcupados().catch(() => ({}));
-  return <Pedir carta={carta} ajustes={ajustes} ocupados={ocupados} conTarjeta={mercadoPagoConfigurado() || !ajustes.transferencia?.activa || !!(await quienSimula())} />;
+  const [ocupados, prueba] = await Promise.all([leerOcupados().catch(() => ({})), quienSimula()]);
+  const tarjeta = mercadoPagoConfigurado() ? "si" : prueba ? "prueba" : "no";
+  return <Pedir carta={carta} ajustes={ajustes} ocupados={ocupados} tarjeta={tarjeta} />;
 }
 
 export default async function PaginaPedir() {

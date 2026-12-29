@@ -25,7 +25,7 @@ export default function Privacidad() {
       <h2>Tu tarjeta</h2>
       <p>Con tarjeta, pagas en Mercado Pago. Nosotros no vemos ni guardamos los datos de tu tarjeta: solo recibimos la confirmación del pago, su monto y su número.</p>
       <h2>Con quién se comparten</h2>
-      <p>No vendemos tus datos. Quien reparte ve tu nombre, dirección, teléfono y notas mientras lleva tu pedido; al entregarlo, deja de verlos en su enlace. También los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo), OpenStreetMap y Photon (mapa y búsqueda de la dirección, sin tu nombre ni tu teléfono) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
+      <p>No vendemos tus datos. Quien reparte, que puede ser una persona independiente, ve tu nombre, dirección, teléfono y notas mientras lleva tu pedido; al entregarlo, deja de verlos en su enlace. También los usan los servicios que hacen funcionar el sitio, solo para eso: Mercado Pago (pagos), Supabase (base de datos), Vercel (alojamiento), Zoho (correo), OpenStreetMap y Photon (mapa y búsqueda de la dirección, sin tu nombre ni tu teléfono) y, si activas los avisos, el servicio de notificaciones de tu navegador (Google, Apple, Mozilla o Microsoft). Algunos guardan la información fuera de Chile.</p>
       <h2>Cuánto los guardamos</h2>
       <p>Los pedidos que nunca se pagaron se borran a los pocos días. Los pagados quedan como registro de ventas del local.</p>
       <h2>Lo que queda en tu teléfono o computador</h2>

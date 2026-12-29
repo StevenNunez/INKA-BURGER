@@ -16,7 +16,7 @@ import { disponible, enviosDe, habilitado, MAXIMO_A_LA_VEZ, ofertasPara, reparti
 import { supabaseDeServicioObligatorio } from "@/lib/supabase/servidor";
 import { Aceptar, Activo, Inscribirme, Soltar } from "./Controles";
 
-export const metadata: Metadata = { title: "Reparte con Inka", description: "Lleva pedidos de Inka Burger cuando quieras y gana por cada envío." };
+export const metadata: Metadata = { title: "Envíos para repartidores", description: "Publicamos envíos en La Serena. Si repartes por tu cuenta, acepta los que te sirvan y gana por cada uno." };
 
 /** La app de quien reparte: se inscribe, se conecta, acepta envíos y ve lo que ha ganado. */
 export default function Reparto() {
@@ -53,9 +53,9 @@ async function Contenido() {
   const { telefono } = await obtenerAjustes();
   const [titulo, texto] =
     r.estado === "postulado"
-      ? ["Estamos revisando tus datos", "El local te va a llamar para conocerte. Cuando te aprueben, te llega un correo y aquí mismo aparecen los envíos."]
+      ? ["Estamos revisando tus datos", "El local te puede llamar para confirmarlos. Cuando tu cuenta esté habilitada, te llega un correo y aquí mismo aparecen los envíos."]
       : r.estado === "rechazado"
-        ? ["Por ahora no", "En este momento no podemos sumarte al reparto. Gracias por querer ser parte."]
+        ? ["Por ahora no", "En este momento no podemos habilitar tu cuenta para tomar envíos."]
         : ["Tu cuenta está en pausa", "Habla con el local para volver a repartir."];
   return (
     <>
@@ -80,7 +80,7 @@ async function Invitacion({ cliente }: { cliente: Cliente | null }) {
   return (
     <>
       <Titulo>Gánate unas lucas repartiendo</Titulo>
-      <p className="mt-4 text-[18px] text-texto/85">Lleva pedidos de Inka Burger en La Serena. Te conectas cuando quieres, aceptas el envío que te sirve y ganas por cada uno.</p>
+      <p className="mt-4 text-[18px] text-texto/85">Publicamos cada envío con su distancia y lo que paga. Si repartes por tu cuenta en La Serena, aceptas los que te sirvan, cuando quieras.</p>
       {!!zonas?.length && (
         <ul className="mt-6 divide-y divide-linea rounded-lg border-2 border-linea bg-superficie px-5">
           {zonas.map((z) => (
@@ -93,7 +93,7 @@ async function Invitacion({ cliente }: { cliente: Cliente | null }) {
       )}
       <ol className="mt-6 list-decimal space-y-2 pl-5 text-[16px] marker:font-bold">
         <li>Te inscribes aquí con tu correo.</li>
-        <li>El local te conoce y aprueba tu cuenta.</li>
+        <li>Revisamos tus datos y habilitamos tu cuenta.</li>
         <li>Te pones activo: cada envío suena en tu teléfono y es de quien lo acepta primero.</li>
       </ol>
       {cliente ? (
@@ -105,9 +105,13 @@ async function Invitacion({ cliente }: { cliente: Cliente | null }) {
         </div>
       )}
       <p className="mt-4 text-[14px] text-texto-2">
-        Usamos tus datos solo para el reparto. Más en{" "}
+        Repartes por tu cuenta: no trabajas para Inka Burger. Lee{" "}
+        <Link href="/terminos#envios" className="underline underline-offset-4">
+          cómo funcionan los envíos
+        </Link>{" "}
+        y{" "}
         <Link href="/privacidad" className="underline underline-offset-4">
-          Privacidad
+          qué hacemos con tus datos
         </Link>
         .
       </p>
